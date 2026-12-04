@@ -138,6 +138,41 @@ The catalog suite verifies active discovery, search, category filtering, paginat
 
 Known limitations: reservations, carts, checkout, payments, order workflows, frontend, rate limiting, and background jobs remain future phases.
 
+## Phase 4 inventory reservations
+
+Implemented endpoints:
+
+```text
+POST /checkout/reservations
+GET  /reservations
+GET  /reservations/:reservationId
+POST /reservations/:reservationId/cancel
+```
+
+Only authenticated customers can use these endpoints. Customer identity is taken from the access token and PostgreSQL account; foreign reservations return 404. Reservation creation requires a positive quantity and `Idempotency-Key`, accepts only active products/eligible SKUs, and returns the reservation status, quantity, and expiry timestamp.
+
+Reservation creation runs in one transaction. It first inserts the idempotent reservation record, then uses the conditional update `stock_on_hand - reserved_qty >= quantity` to increment `reserved_qty`, and finally writes a `reservation` ledger movement. Any failure rolls back all three effects. Concurrent requests therefore serialize on the SKU row without application-level locks.
+
+Cancellation and expiry use `SELECT ... FOR UPDATE` reservation locks, decrement `reserved_qty` transactionally, write one `reservation_release` movement, and transition the reservation exactly once. The expiry worker uses PostgreSQL `FOR UPDATE SKIP LOCKED` batches and runs inside the API process with a controlled interval and graceful shutdown. Redis/BullMQ are intentionally skipped because PostgreSQL-backed expiry processing is sufficient for this project scope.
+
+Actual Phase 4 verification:
+
+```text
+npm.cmd run db:migrate
+Applied migration 003_reservation_movements.sql
+
+npm.cmd run build
+tsc -p tsconfig.json
+
+$env:NODE_ENV='test'; npm.cmd --prefix apps/api test
+Test Suites: 4 passed, 4 total
+Tests:       36 passed, 36 total
+```
+
+The critical parallel test sent 20 simultaneous authenticated checkout requests for one SKU with one available unit. Result: exactly 1 request returned 201, 19 returned 409 insufficient-stock conflicts, exactly 1 active reservation existed, exactly 1 reservation ledger movement existed, `reserved_qty = 1`, `stock_on_hand = 1`, and available inventory was 0.
+
+Additional coverage verifies normal reservations, insufficient stock, duplicate and conflicting idempotency keys, concurrent duplicate requests, expiry and repeated worker execution, ownership-safe reads/cancellation, exact-once cancellation release, rollback on failed reservation, invalid quantities, reservation availability bounds, and Phase 3 inventory-adjustment compatibility.
+
 ## Final status
 
-All Phase 3 acceptance checks passed. No cart, checkout, reservation, payment, order, or frontend work was added. The local `.env` remains ignored and no secrets are staged.
+All Phase 4 acceptance checks passed. Payment, refunds, order conversion, FastAPI, and frontend work were not added. The local `.env` remains ignored and no secrets are staged.

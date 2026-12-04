@@ -17,6 +17,9 @@ const schema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+  RESERVATION_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  RESERVATION_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(60000),
+  RESERVATION_WORKER_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(100),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development')
 });
 

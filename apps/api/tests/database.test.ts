@@ -13,7 +13,7 @@ test('all 13 required tables exist', async () => {
   expect(result.rows.map((row) => row.table_name).sort()).toEqual([...tables].sort());
 });
 
-test('migration is repeatable', async () => { await expect(migrate()).resolves.toBeUndefined(); const result = await pool.query('SELECT count(*)::int AS count FROM schema_migrations'); expect(result.rows[0].count).toBe(2); });
+test('migration is repeatable', async () => { await expect(migrate()).resolves.toBeUndefined(); const result = await pool.query('SELECT count(*)::int AS count FROM schema_migrations'); expect(result.rows[0].count).toBe(3); });
 test('seed is repeatable and has valid foreign keys', async () => {
   process.env.SEED_PASSWORD = process.env.SEED_PASSWORD || 'test-password-123';
   await seed(); await seed();
