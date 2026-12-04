@@ -1,13 +1,22 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
+const envFile = [
+  path.resolve(process.cwd(), '.env'),
+  path.resolve(__dirname, '../../../../.env'),
+  path.resolve(__dirname, '../../../../../.env')
+].find((candidate) => fs.existsSync(candidate));
+dotenv.config({ path: envFile });
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   DATABASE_URL_TEST: z.string().min(1).optional(),
   SEED_PASSWORD: z.string().min(8).optional(),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development')
 });
 

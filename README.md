@@ -1,6 +1,6 @@
 # MarketSphere
 
-MarketSphere Phase 1 provides a PostgreSQL-backed marketplace database foundation. It contains plain SQL migrations, a transactional Node.js/TypeScript migration runner, repeatable synthetic seed data, and real PostgreSQL integration tests. APIs, authentication, frontend, webhooks, FastAPI, and Docker are intentionally out of scope.
+MarketSphere Phase 2 provides a PostgreSQL-backed marketplace foundation with a minimal Express API, secure customer authentication, rotating refresh sessions, and reusable role/ownership authorization middleware. It also contains the Phase 1 SQL migrations, transactional migration runner, repeatable synthetic seed data, and real PostgreSQL integration tests.
 
 ## Prerequisites
 
@@ -19,6 +19,7 @@ npm run db:seed
 npm run db:setup
 npm run db:test
 npm run build
+npm start
 ```
 
 `db:setup` never drops or resets a database. Migrations are recorded in `schema_migrations` and run once, in filename order, transactionally. The seed uses synthetic accounts (`admin@marketsphere.test`, `seller1@marketsphere.test`, `seller2@marketsphere.test`, `customer@marketsphere.test`) and never logs the configured password.

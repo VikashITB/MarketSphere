@@ -13,7 +13,7 @@ test('all 13 required tables exist', async () => {
   expect(result.rows.map((row) => row.table_name).sort()).toEqual([...tables].sort());
 });
 
-test('migration is repeatable', async () => { await expect(migrate()).resolves.toBeUndefined(); const result = await pool.query('SELECT count(*)::int AS count FROM schema_migrations'); expect(result.rows[0].count).toBe(1); });
+test('migration is repeatable', async () => { await expect(migrate()).resolves.toBeUndefined(); const result = await pool.query('SELECT count(*)::int AS count FROM schema_migrations'); expect(result.rows[0].count).toBe(2); });
 test('seed is repeatable and has valid foreign keys', async () => {
   process.env.SEED_PASSWORD = process.env.SEED_PASSWORD || 'test-password-123';
   await seed(); await seed();
@@ -30,9 +30,10 @@ test('inventory, uniqueness, foreign-key, quantity and money constraints reject 
   await expectRejected(`UPDATE skus SET reserved_qty=stock_on_hand+1 WHERE id=$1`, [sku]);
   await expectRejected(`INSERT INTO skus(product_id,sku_code,price) VALUES ('20000000-0000-0000-0000-000000000001','MS-BOTTLE-001',1)`, []);
   await expectRejected(`INSERT INTO stock_ledger(sku_id,quantity_delta,movement_type,idempotency_key) VALUES ($1,1,'adjustment','seed-opening-MS-BOTTLE-001')`, [sku]);
-  await pool.query(`INSERT INTO payments(order_id,provider,provider_event_id,amount,currency,status) VALUES ('00000000-0000-0000-0000-000000000010','test','duplicate-event',1,'INR','pending')`);
-  await expectRejected(`INSERT INTO payments(order_id,provider,provider_event_id,amount,currency,status) VALUES ('00000000-0000-0000-0000-000000000010','test','duplicate-event',1,'INR','pending')`, []);
-  await expectRejected(`INSERT INTO payments(order_id,provider,provider_event_id,amount,currency,status) VALUES ('00000000-0000-0000-0000-000000000010','test','new-event',-1,'INR','pending')`, []);
+  const eventId = `duplicate-event-${Date.now()}`;
+  await pool.query(`INSERT INTO payments(order_id,provider,provider_event_id,amount,currency,status) VALUES ('00000000-0000-0000-0000-000000000010','test',$1,1,'INR','pending')`, [eventId]);
+  await expectRejected(`INSERT INTO payments(order_id,provider,provider_event_id,amount,currency,status) VALUES ('00000000-0000-0000-0000-000000000010','test',$1,1,'INR','pending')`, [eventId]);
+  await expectRejected(`INSERT INTO payments(order_id,provider,provider_event_id,amount,currency,status) VALUES ('00000000-0000-0000-0000-000000000010','test',$1,-1,'INR','pending')`, [`new-event-${Date.now()}`]);
   await expectRejected(`INSERT INTO cart_items(cart_id,sku_id,quantity) VALUES ('00000000-0000-0000-0000-000000000099',$1,0)`, [sku]);
   await expectRejected(`INSERT INTO stock_ledger(sku_id,quantity_delta,movement_type,idempotency_key) VALUES ('00000000-0000-0000-0000-000000000099',1,'adjustment','invalid-fk')`, []);
 });

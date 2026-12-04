@@ -6,6 +6,7 @@
     "db:seed": "npm --prefix apps/api run db:seed",
     "db:setup": "npm --prefix apps/api run db:setup",
     "db:test": "npm --prefix apps/api run test",
-    "build": "npm --prefix apps/api run build"
+    "build": "npm --prefix apps/api run build",
+    "start": "npm --prefix apps/api run start"
   }
 }

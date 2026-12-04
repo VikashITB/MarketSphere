@@ -73,6 +73,36 @@ Direct SQL inspection of `marketsphere_dev` reported:
 
 The existing migration, runner, seed, tests, package scripts, and `.env.example` were reused.
 
+## Phase 2 implementation and verification
+
+Implemented:
+
+- `POST /auth/register` — always creates a `customer`, returns a short-lived access token, and sets an HttpOnly refresh cookie.
+- `POST /auth/login` — bcrypt verification with inactive-account rejection.
+- `POST /auth/refresh` — rotating hashed refresh sessions with expiration checks and family revocation on reuse.
+- `POST /auth/logout` — revokes the refresh session and clears the cookie.
+- `GET /auth/me` — loads the current active account from PostgreSQL.
+- `GET /health` — health response.
+- `GET /admin/check` — protected role demonstration route.
+
+Reusable middleware covers request IDs, Zod validation, authentication, exact role checks, seller ownership, customer-order ownership, safe 404s, and centralized safe errors. Access-token claims do not determine authorization; current role and account status are loaded from PostgreSQL.
+
+Actual Phase 2 verification:
+
+```text
+npm.cmd run db:migrate
+Applied migration 002_refresh_sessions.sql
+
+$env:NODE_ENV='test'; npm.cmd run db:test
+Test Suites: 2 passed, 2 total
+Tests:       14 passed, 14 total
+
+npm.cmd run build
+tsc -p tsconfig.json
+```
+
+The tests cover registration, duplicate email, role escalation prevention, bcrypt login, invalid/wrong/expired access tokens, refresh rotation, refresh reuse family revocation, logout, inactive accounts, admin role enforcement, seller/customer ownership 404s, request IDs, Zod 400 responses, safe errors, and all Phase 1 regression tests.
+
 ## Final status
 
-All Phase 1 acceptance checks passed. No remaining blockers. No commit was created yet.
+All Phase 2 acceptance checks passed. No Phase 3 work was added. The local `.env` remains ignored and no secrets are staged.
