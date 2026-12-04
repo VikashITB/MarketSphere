@@ -9,6 +9,7 @@ import { reservationRouter } from '../reservation/routes';
 import { orderRouter } from '../order/routes';
 import { mockPaymentRouter } from '../payment/routes';
 import { returnRouter } from '../return/routes';
+import { recommendationRouter } from '../recommendation/routes';
 
 const credentials = z.object({
   email: z.string().email().transform((value) => value.trim().toLowerCase()),
@@ -84,6 +85,7 @@ export function createApp() {
   app.use(reservationRouter);
   app.use(orderRouter);
   app.use(returnRouter);
+  app.use(recommendationRouter);
 
   app.use((_req, _res, next) => next(new AppError(404, 'NOT_FOUND', 'Resource not found')));
   app.use(errorHandler);

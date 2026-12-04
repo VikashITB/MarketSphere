@@ -23,6 +23,8 @@ const schema = z.object({
   MOCK_PAYMENT_WEBHOOK_SECRET: z.string().min(16),
   COMMISSION_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
   COMMISSION_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().max(5000).default(300),
+  RECOMMENDATION_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
+  RECOMMENDATION_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().max(5000).default(300),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development')
 });
 

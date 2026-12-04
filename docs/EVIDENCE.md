@@ -225,6 +225,43 @@ The critical refund test sent five concurrent approvals for the same return. Exa
 
 Known limitations: refunds and payments are MOCK-only, there is no external provider settlement, no warehouse inspection or automatic restocking, and recommendations, FastAPI analytics expansion, frontend, and production deployment remain future work.
 
+## Phase 7 product recommendations
+
+The existing FastAPI application now also exposes:
+
+```text
+POST /recommendations
+```
+
+The endpoint accepts purchase history, candidate products, availability, popularity counts, and a maximum result count. With history it uses deterministic category affinity plus popularity ranking and excludes already purchased products. Without history it uses popular-item fallback. When all popularity counts are zero it explicitly returns a cold-start catalog fallback and does not claim that products are popular. Every recommendation includes a score and explanation.
+
+Express exposes:
+
+```text
+GET /recommendations?limit=10
+```
+
+Customer history is loaded from the authenticated account’s paid, shipped, or delivered orders. Client-supplied customer IDs are ignored. Candidate products come from active, available PostgreSQL inventory and popularity comes from order-item quantities. Express calls FastAPI with a short timeout and uses a deterministic database ranking fallback for timeout or service errors. PostgreSQL remains the source of truth.
+
+Actual Phase 7 verification:
+
+```text
+python -m pytest services/commission-api -q
+8 passed in 0.51s
+
+npm.cmd run build
+tsc -p tsconfig.json
+
+$env:NODE_ENV='test'; npm.cmd --prefix apps/api test
+Test Suites: 7 passed, 7 total
+Tests:       56 passed, 56 total
+Time:        15.792 s
+```
+
+The commission endpoint and timeout fallback regression remain covered. Recommendations are deterministic, data-driven ranking logic, not machine-learning or AI recommendations.
+
+Known limitations: recommendation ranking is intentionally simple, FastAPI is an optional local service with database fallback, and no frontend, cloud deployment, or background recommendation model was added.
+
 ## Phase 4 inventory reservations
 
 Implemented endpoints:
@@ -262,4 +299,4 @@ Additional coverage verifies normal reservations, insufficient stock, duplicate 
 
 ## Final status
 
-All Phase 6 acceptance checks passed. Recommendations, frontend, and production integrations were not added. The local `.env` remains ignored and no secrets are staged.
+All Phase 7 acceptance checks passed. Frontend and production integrations were not added. The local `.env` remains ignored and no secrets are staged.
