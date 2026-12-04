@@ -92,3 +92,30 @@ Each service has a healthcheck. Compose waits for healthy PostgreSQL and analyti
 - Docker: Compose configuration validation, PostgreSQL image pull, and builds of all four application images. Images are not published or deployed.
 
 All CI credentials are synthetic and local to the workflow; no cloud credentials are required. No cloud deployment, production secrets, real payment provider, or production hosting configuration is included.
+
+## Phase 10 local demonstration
+
+Use Node.js 20+, Docker Desktop with Compose, and PowerShell. Copy `.env.example` to `.env` only when needed, replace placeholder local-only values, then start the isolated stack:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+Invoke-RestMethod http://localhost:3200/health
+Invoke-WebRequest http://localhost:3201
+```
+
+Open [http://localhost:3201](http://localhost:3201). Log in as `customer@marketsphere.test`, `seller1@marketsphere.test`, or `admin@marketsphere.test` using the private local `SEED_PASSWORD`. The demo sequence is: browse/search **Synthetic Trail Bottle**, open its detail page, add it to the cart, create an order, choose the clearly labelled **Simulate success** MOCK action, and verify the order becomes `paid`. Then show the seller catalog/inventory page, the admin order/return console, and the recommendation fallback. The payment action calls the internal signer and HMAC webhook; it is not a real charge.
+
+API contract: [`docs/openapi.yaml`](docs/openapi.yaml). Importable requests: [`docs/postman/MarketSphere.postman_collection.json`](docs/postman/MarketSphere.postman_collection.json). Run local checks from the repository root:
+
+```powershell
+npm run build
+npm run db:test
+npm run web:typecheck
+npm run web:test
+npm run web:build
+python -m pytest services/commission-api -q
+npm.cmd --prefix apps/web run e2e
+```
+
+The browser test requires a running stack, `SEED_PASSWORD`, and a locally installed Playwright Chromium browser (`npx playwright install chromium`). Stop the stack with `docker compose stop`; this preserves the Compose database volume. Do not use `docker compose down -v` for the demonstration database.

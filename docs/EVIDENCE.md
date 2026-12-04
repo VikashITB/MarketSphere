@@ -431,3 +431,145 @@ The ignored local `.env` contains Compose-only generated credentials; it was not
 ## Final status
 
 Phase 8 and Phase 9 implementation and the listed local checks are complete. No cloud deployment was performed.
+
+## Phase 10 final assessment evidence
+
+This section is the submission-readiness record for the implementation at commit `95af791` plus the Phase 10 documentation/test artifacts. Results below distinguish executable local evidence from planned or unavailable hosted evidence.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  browser[Browser] --> web[Next.js storefront]
+  web -->|edge/frontend network| api[Express API]
+  api -->|database network| db[(PostgreSQL 16)]
+  api -->|analytics network| fastapi[FastAPI commission/recommendation service]
+  api -->|payment network| mock[MOCK payment signer]
+  mock -->|signed HMAC callback| api
+  subgraph compose[Docker Compose]
+    web
+    api
+    db
+    fastapi
+    mock
+  end
+```
+
+PostgreSQL is not host-published. Only the API and storefront are bound to loopback host ports. FastAPI and the payment signer are explicit local services; neither represents a real third-party provider.
+
+### Entity relationships
+
+```mermaid
+erDiagram
+  USERS ||--o| SELLERS : owns
+  USERS ||--o{ REFRESH_SESSIONS : has
+  SELLERS ||--o{ PRODUCTS : lists
+  PRODUCTS ||--o{ SKUS : contains
+  SKUS ||--o{ STOCK_LEDGER : records
+  USERS ||--o{ RESERVATIONS : creates
+  SKUS ||--o{ RESERVATIONS : reserved
+  USERS ||--o| CARTS : owns
+  CARTS ||--o{ CART_ITEMS : contains
+  SKUS ||--o{ CART_ITEMS : selected
+  USERS ||--o{ ORDERS : places
+  ORDERS ||--o{ ORDER_ITEMS : contains
+  PRODUCTS ||--o{ ORDER_ITEMS : snapshots
+  SKUS ||--o{ ORDER_ITEMS : snapshots
+  SELLERS ||--o{ ORDER_ITEMS : fulfills
+  ORDERS ||--o{ PAYMENTS : has
+  ORDER_ITEMS ||--o{ RETURNS : requested_for
+  RETURNS ||--o| REFUNDS : produces
+  ORDER_ITEMS ||--o| COMMISSIONS : calculates
+  SELLERS ||--o{ COMMISSIONS : receives
+```
+
+The names are taken from migrations `001_initial_schema.sql`, `002_refresh_sessions.sql`, and `004_refunds.sql`; `reservations.order_id` links reservations to orders after checkout.
+
+### Customer purchase journey
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant W as Next.js
+  participant E as Express
+  participant P as PostgreSQL
+  participant R as Reservation engine
+  participant O as Order service
+  participant M as MOCK signer
+  B->>W: Browse, login, add cart item
+  W->>E: API proxy requests
+  E->>P: Read cart/product data
+  B->>W: Reserve and create order
+  W->>E: POST reservation then checkout
+  E->>R: Atomic conditional stock reservation
+  R->>P: Transaction and reservation ledger
+  E->>O: Create pending order
+  B->>W: Simulate MOCK payment
+  W->>E: POST /payments/mock/simulate
+  E->>M: Send order-derived amount
+  M->>E: HMAC-signed payment webhook
+  E->>P: Deduplicate, verify amount, consume stock, mark paid
+  E-->>B: Order status paid
+```
+
+### Incident simulations and RCA
+
+| Incident | Evidence and result | Root cause / prevention | Limitation |
+|---|---|---|---|
+| A. Inventory overselling | `apps/api/tests/reservation.test.ts`: 20 concurrent checkout attempts; exactly one reservation succeeds. | Conditional `stock_on_hand - reserved_qty >= quantity` update inside a PostgreSQL transaction serializes on the SKU row. | Synthetic database test, not a production load test. |
+| B. Duplicate payment event | `apps/api/tests/order-payment.test.ts`: five concurrent identical signed webhooks; one payment, sale movement, stock consumption, and paid order. | Unique `payments.provider_event_id` plus transaction handling makes replay harmless. | Provider delivery is MOCK-only. |
+| C. Duplicate refund | `apps/api/tests/returns-commission.test.ts`: concurrent admin approvals; one refund and one commission reversal. | Return row/payment locks, unique `refund.return_id`, and idempotent service path. | Refund provider is MOCK-only and returned goods are not restocked. |
+| D. Payment/order mismatch | `order-payment.test.ts`: invalid signature, amount mismatch, currency mismatch, unknown event, and late event tests reject without incorrect state changes. | HMAC verification and order amount/currency validation occur before transactional effects. | No external gateway contract test. |
+| E. Catalog/search performance | `catalog.test.ts` covers search, category filtering, pagination, and inactive-product exclusion. Indexes include `products_status_category_idx` and `products_seller_idx`. | Parameterized SQL plus targeted PostgreSQL indexes. | No meaningful EXPLAIN ANALYZE benchmark was recorded; no invented latency claim is made. |
+| F. Shipping callback | No test claimed. | Shipping provider callback is not implemented. | Known limitation; order fulfillment is admin state transition only. |
+
+### Assessment matrix
+
+| Assessment | Status | Implementation / tests | Known limitation |
+|---|---|---|---|
+| 01 Storefront and seller UI | Implemented | `apps/web/app`, `apps/web/components`; Jest product-card test; Playwright Phase 10 test | UI is local-only; no visual regression suite. |
+| 02 Commerce backend APIs | Implemented | `apps/api/src`; all Jest/Supertest suites | No public production deployment. |
+| 03 Commerce database model | Implemented | `apps/api/src/db/migrations`; `database.test.ts` | PostgreSQL only. |
+| 04 Marketplace security | Implemented | Auth, role/ownership tests, HMAC webhook tests | No rate limiting or external secret manager. |
+| 05 Python pricing/feed engine | Partial | FastAPI commission calculation in `services/commission-api/main.py`; pytest | No separate feed engine or batch pipeline. |
+| 06 FastAPI recommendation service | Implemented | `/recommendations`; recommendation pytest/Jest fallback tests | Deterministic ranking, not ML; optional service with DB fallback. |
+| 07 Inventory reservation engine | Implemented | Reservation transaction/expiry tests including 20-way concurrency | PostgreSQL worker, not Redis/BullMQ. |
+| 08 Third-party integrations | Mock | `services/payment-mock`, signed webhook and refund tests | No real payment, refund, shipping, email, or object storage provider. |
+| 09 Docker marketplace environment | Implemented | `docker-compose.yml`, compose config/build/health evidence | Local Compose only. |
+| 10 Git collaboration and reviews | Partial | Commit history and repository docs | No hosted PR/review evidence was available in this run. |
+| 11 CI/CD | Partial | `.github/workflows/ci.yml` validates API, web, FastAPI, Docker on PR/main | Hosted Actions execution was not triggered/verified locally; no deployment job. |
+| 12 Commerce test suite | Implemented | Jest/Supertest, database integration, frontend Jest, pytest, Playwright | Coverage percentage was not generated. |
+| 13 API documentation | Implemented | `docs/openapi.yaml`, Postman collection | Contract is hand-maintained and should be reviewed when routes change. |
+| 14 Deployment | Not done | No cloud manifests or hosted URL | Deliberately out of scope for Phase 10. |
+| 15 Incident simulation | Implemented | Reservation, duplicate webhook/refund, mismatch regression tests and this RCA | Shipping callback is explicitly not implemented. |
+
+Warehouse and support roles remain intentionally out of scope. Recommendations have a simple deterministic fallback. No claim is made for full test coverage, real payment/refunds, hosted CI success, cloud deployment, shipping, email, or object storage.
+
+### Phase 10 verification record
+
+The following commands were run locally. A failure remains a failure and was not hidden by weakening assertions:
+
+```text
+npm --prefix apps/api test
+npm --prefix apps/api run test:database
+npm --prefix apps/api run build
+npm --prefix apps/web run typecheck
+npm --prefix apps/web test
+npm --prefix apps/web run build
+python -m pytest services/commission-api -q
+docker compose config --quiet
+docker compose build --parallel
+npm --prefix apps/web run e2e
+```
+
+Observed results:
+
+- OpenAPI YAML and Postman JSON parsed successfully.
+- API: 8 suites and 60 tests passed; database integration: 1 suite and 4 tests passed; TypeScript build passed.
+- Frontend: typecheck passed; Jest 1 suite/1 test passed; Next production build passed with the existing React 18 deprecation warning.
+- FastAPI: 9 tests passed.
+- Playwright: the role-navigation/ownership test passed. The purchase test reached the real storefront but remained on the frontend `Loading...` state for search/product data; it failed before checkout. Direct requests to the same proxied product endpoints returned valid JSON. This is not reported as a successful browser purchase.
+- Docker Compose validation/build could not be rerun in this environment because access to the local Docker named pipe was denied (`permission denied while trying to connect to the docker API`). Existing Phase 9 Compose evidence remains unchanged; no hosted run was claimed.
+- `npm audit` could not query the registry in this environment. Existing Phase 9 audit results are preserved, but no new audit result is claimed here.
+
+The Playwright suite uses the real storefront, synthetic seeded account, backend role/ownership checks, and the labelled MOCK payment action. It requires a running stack and `SEED_PASSWORD`; it does not bypass backend validation. The current purchase test is intentionally left failing at the real frontend loading blocker so the submission does not overstate browser coverage.

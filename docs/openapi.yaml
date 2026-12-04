@@ -1,0 +1,325 @@
+openapi: 3.1.0
+info:
+  title: MarketSphere Commerce API
+  version: 1.0.0
+  description: Contract for the implemented Express commerce API. Payment and refund providers are local MOCK integrations.
+servers:
+  - url: http://localhost:3200
+    description: Local Docker Compose API
+  - url: http://localhost:3000
+    description: Local API process
+tags:
+  - name: Health
+  - name: Auth
+  - name: Catalog
+  - name: Seller
+  - name: Cart
+  - name: Reservations
+  - name: Checkout and Orders
+  - name: Payments MOCK
+  - name: Returns and Refunds
+  - name: Recommendations
+  - name: Analytics
+paths:
+  /health:
+    get:
+      tags: [Health]
+      responses: { '200': { description: Service health, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } } }
+  /auth/register:
+    post:
+      tags: [Auth]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterRequest' } } } }
+      responses: { '201': { description: Account and access token, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }, '400': { $ref: '#/components/responses/ValidationError' } }
+  /auth/login:
+    post:
+      tags: [Auth]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } } }
+      responses: { '200': { description: Account and access token, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      description: Uses the HttpOnly refresh_token cookie.
+      responses: { '200': { description: Rotated access token, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      responses: { '204': { description: Refresh session revoked }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/me:
+    get:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Current account, content: { application/json: { schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } }, required: [user] } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /admin/check:
+    get:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      x-role: admin
+      responses: { '200': { description: Authorized, content: { application/json: { schema: { type: object, properties: { authorized: { type: boolean } }, required: [authorized] } } } }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /products:
+    get:
+      tags: [Catalog]
+      parameters:
+        - { $ref: '#/components/parameters/Search' }
+        - { $ref: '#/components/parameters/Category' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses: { '200': { description: Public products, content: { application/json: { schema: { $ref: '#/components/schemas/ProductList' } } } } }
+  /products/{productId}:
+    get:
+      tags: [Catalog]
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      responses: { '200': { description: Product detail, content: { application/json: { schema: { type: object, properties: { product: { $ref: '#/components/schemas/Product' } }, required: [product] } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /seller/products:
+    get:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      responses: { '200': { description: Seller products, content: { application/json: { schema: { $ref: '#/components/schemas/ProductList' } } } } }
+    post:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
+      responses: { '201': { description: Created product }, '400': { $ref: '#/components/responses/ValidationError' } }
+  /seller/products/{productId}:
+    get:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      responses: { '200': { description: Owned product }, '404': { $ref: '#/components/responses/NotFound' } }
+    patch:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductPatch' } } } }
+      responses: { '200': { description: Updated product }, '404': { $ref: '#/components/responses/NotFound' } }
+  /seller/products/{productId}/skus:
+    post:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SkuInput' } } } }
+      responses: { '201': { description: Created SKU } }
+  /seller/skus/{skuId}:
+    patch:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      parameters: [{ $ref: '#/components/parameters/SkuId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SkuPatch' } } } }
+      responses: { '200': { description: Updated SKU } }
+  /seller/skus/{skuId}/inventory-adjustments:
+    post:
+      tags: [Seller]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      parameters: [{ $ref: '#/components/parameters/SkuId' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryAdjustment' } } } }
+      responses: { '200': { description: Inventory result }, '409': { $ref: '#/components/responses/Conflict' } }
+  /cart:
+    get:
+      tags: [Cart]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      responses: { '200': { description: Active customer cart, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } } }
+  /cart/items:
+    post:
+      tags: [Cart]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CartItemInput' } } } }
+      responses: { '201': { description: Updated cart } }
+  /cart/items/{itemId}:
+    patch:
+      tags: [Cart]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/ItemId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [quantity], properties: { quantity: { type: integer, minimum: 1, maximum: 100 } } } } } }
+      responses: { '200': { description: Updated cart } }
+    delete:
+      tags: [Cart]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/ItemId' }]
+      responses: { '200': { description: Updated cart } }
+  /checkout/reservations:
+    post:
+      tags: [Reservations]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [skuId, quantity], properties: { skuId: { type: string, format: uuid }, quantity: { type: integer, minimum: 1 } } } } } }
+      responses: { '201': { description: Created reservation }, '200': { description: Existing idempotent reservation }, '409': { $ref: '#/components/responses/Conflict' } }
+  /reservations:
+    get:
+      tags: [Reservations]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      responses: { '200': { description: Customer reservations } }
+  /reservations/{reservationId}:
+    get:
+      tags: [Reservations]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/ReservationId' }]
+      responses: { '200': { description: Reservation }, '404': { $ref: '#/components/responses/NotFound' } }
+  /reservations/{reservationId}/cancel:
+    post:
+      tags: [Reservations]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/ReservationId' }]
+      responses: { '200': { description: Cancelled reservation } }
+  /checkout:
+    post:
+      tags: [Checkout and Orders]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reservationIds], properties: { reservationIds: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid } } } } } } }
+      responses: { '201': { description: Pending order }, '200': { description: Existing idempotent order }, '409': { $ref: '#/components/responses/Conflict' } }
+  /orders:
+    get:
+      tags: [Checkout and Orders]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/Limit' }]
+      responses: { '200': { description: Customer orders } }
+  /orders/{orderId}:
+    get:
+      tags: [Checkout and Orders]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses: { '200': { description: Customer-owned order }, '404': { $ref: '#/components/responses/NotFound' } }
+  /seller/orders:
+    get:
+      tags: [Checkout and Orders]
+      security: [{ bearerAuth: [] }]
+      x-role: seller
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/Limit' }]
+      responses: { '200': { description: Seller-owned order items } }
+  /admin/orders:
+    get:
+      tags: [Checkout and Orders]
+      security: [{ bearerAuth: [] }]
+      x-role: admin
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/Limit' }]
+      responses: { '200': { description: All orders for administration } }
+  /admin/orders/{orderId}/status:
+    patch:
+      tags: [Checkout and Orders]
+      security: [{ bearerAuth: [] }]
+      x-role: admin
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [shipped, delivered, cancelled] } } } } } }
+      responses: { '200': { description: Updated order } }
+  /webhooks/payments/mock:
+    post:
+      tags: [Payments MOCK]
+      description: Internal MOCK provider webhook. The raw JSON body is HMAC-SHA256 signed with MOCK_PAYMENT_WEBHOOK_SECRET.
+      parameters: [{ name: X-Mock-Payment-Signature, in: header, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentEvent' } } } }
+      responses: { '200': { description: Applied or deduplicated event }, '401': { description: Invalid HMAC signature }, '409': { description: Amount/currency/order mismatch or rejected payment } }
+  /payments/mock/simulate:
+    post:
+      tags: [Payments MOCK]
+      description: Local development-only customer action; it calls the internal payment-mock signer and never exposes the signing secret.
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string, format: uuid }, outcome: { type: string, enum: [succeeded, failed], default: succeeded } } } } } }
+      responses: { '200': { description: MOCK delivery result }, '404': { $ref: '#/components/responses/NotFound' } }
+  /returns:
+    post:
+      tags: [Returns and Refunds]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [orderItemId, quantity, reason], properties: { orderItemId: { type: string, format: uuid }, quantity: { type: integer, minimum: 1 }, reason: { type: string, maxLength: 1000 } } } } } }
+      responses: { '201': { description: Return requested }, '200': { description: Existing idempotent return } }
+    get:
+      tags: [Returns and Refunds]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      responses: { '200': { description: Customer returns } }
+  /returns/{returnId}:
+    get:
+      tags: [Returns and Refunds]
+      security: [{ bearerAuth: [] }]
+      x-role: customer
+      parameters: [{ $ref: '#/components/parameters/ReturnId' }]
+      responses: { '200': { description: Customer-owned return } }
+  /admin/returns:
+    get:
+      tags: [Returns and Refunds]
+      security: [{ bearerAuth: [] }]
+      x-role: admin
+      responses: { '200': { description: All returns } }
+  /admin/returns/{returnId}/approve:
+    post:
+      tags: [Returns and Refunds]
+      security: [{ bearerAuth: [] }]
+      x-role: admin
+      parameters: [{ $ref: '#/components/parameters/ReturnId' }]
+      responses: { '200': { description: One MOCK refund result } }
+  /admin/returns/{returnId}/reject:
+    post:
+      tags: [Returns and Refunds]
+      security: [{ bearerAuth: [] }]
+      x-role: admin
+      parameters: [{ $ref: '#/components/parameters/ReturnId' }]
+      responses: { '200': { description: Rejected return } }
+  /recommendations:
+    get:
+      tags: [Recommendations]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }]
+      responses: { '200': { description: Deterministic recommendations or catalog fallback } }
+  /commission/calculate:
+    post:
+      tags: [Analytics]
+      description: FastAPI commission calculation service called by Express; deterministic Decimal half-up calculation.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [unit_price, quantity, commission_rate], properties: { unit_price: { type: number, minimum: 0 }, quantity: { type: integer, minimum: 1 }, commission_rate: { type: number, minimum: 0, maximum: 1 } } } } } }
+      responses: { '200': { description: Calculated commission }, '422': { description: FastAPI validation error } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ProductId: { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    SkuId: { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    ItemId: { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+    ReservationId: { name: reservationId, in: path, required: true, schema: { type: string, format: uuid } }
+    OrderId: { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    ReturnId: { name: returnId, in: path, required: true, schema: { type: string, format: uuid } }
+    Search: { name: search, in: query, schema: { type: string, maxLength: 100 } }
+    Category: { name: category, in: query, schema: { type: string, maxLength: 100 } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 200 } }
+  responses:
+    ValidationError: { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: Authentication required or invalid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Role or ownership restriction, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Resource not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: Conflict or insufficient stock, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Health: { type: object, properties: { status: { type: string, example: ok } }, required: [status] }
+    User: { type: object, properties: { id: { type: string, format: uuid }, fullName: { type: string }, email: { type: string, format: email }, role: { type: string, enum: [customer, seller, admin] } }, required: [id, fullName, email, role] }
+    RegisterRequest: { type: object, required: [fullName, email, password], properties: { fullName: { type: string }, email: { type: string, format: email }, password: { type: string, minLength: 8 } } }
+    LoginRequest: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string } } }
+    AuthResponse: { type: object, properties: { user: { $ref: '#/components/schemas/User' }, accessToken: { type: string } }, required: [user, accessToken] }
+    Product: { type: object, description: Product object returned by the implemented service; additional fields vary by public/seller view, additionalProperties: true }
+    ProductList: { type: object, properties: { products: { type: array, items: { $ref: '#/components/schemas/Product' } }, total: { type: integer } }, required: [products], additionalProperties: true }
+    ProductInput: { type: object, required: [name, slug, category], properties: { name: { type: string }, slug: { type: string }, description: { type: string }, category: { type: string }, status: { type: string, enum: [draft, active, archived] } } }
+    ProductPatch: { type: object, minProperties: 1, properties: { name: { type: string }, slug: { type: string }, description: { type: string }, category: { type: string }, status: { type: string, enum: [draft, active, archived] } } }
+    SkuInput: { type: object, required: [skuCode, price], properties: { skuCode: { type: string }, price: { type: number }, currency: { type: string, minLength: 3, maxLength: 3 }, attributes: { type: object }, stockOnHand: { type: integer, minimum: 0 } } }
+    SkuPatch: { type: object, properties: { skuCode: { type: string }, price: { type: number }, currency: { type: string }, attributes: { type: object } }, minProperties: 1 }
+    InventoryAdjustment: { type: object, required: [quantityDelta], properties: { quantityDelta: { type: integer, not: { const: 0 } }, movementType: { type: string, enum: [purchase, sale, return, adjustment, reservation_release] }, referenceId: { type: string, format: uuid } } }
+    CartItemInput: { type: object, required: [skuId, quantity], properties: { skuId: { type: string, format: uuid }, quantity: { type: integer, minimum: 1, maximum: 100 } } }
+    CartResponse: { type: object, properties: { cart: { type: object, additionalProperties: true } }, required: [cart] }
+    PaymentEvent: { type: object, required: [id, type, data], properties: { id: { type: string }, type: { type: string, enum: [payment.succeeded, payment.failed] }, data: { type: object, required: [orderId, amount, currency], properties: { orderId: { type: string, format: uuid }, paymentId: { type: string }, amount: { type: number, minimum: 0 }, currency: { type: string, pattern: '^[A-Z]{3}$' } } } } }
+    Error: { type: object, properties: { error: { type: string }, message: { type: string }, requestId: { type: string } }, additionalProperties: true }
