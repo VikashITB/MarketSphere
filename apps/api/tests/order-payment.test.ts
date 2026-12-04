@@ -64,6 +64,7 @@ beforeAll(async () => {
   await seed();
   await pool.query(`DELETE FROM reservations WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test') OR order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test')) OR idempotency_key LIKE 'phase5-%'`);
   await pool.query(`DELETE FROM payments WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test'))`);
+  await pool.query(`DELETE FROM commissions WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test')))`);
   await pool.query(`DELETE FROM stock_ledger WHERE sku_id IN (SELECT id FROM skus WHERE product_id IN (SELECT id FROM products WHERE slug LIKE 'phase5-%'))`);
   await pool.query(`DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test'))`);
   await pool.query(`DELETE FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test')`);
@@ -89,6 +90,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await pool.query(`DELETE FROM reservations WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test') OR order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test')) OR idempotency_key LIKE 'phase5-%'`);
   await pool.query(`DELETE FROM payments WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test'))`);
+  await pool.query(`DELETE FROM commissions WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test')))`);
   await pool.query(`DELETE FROM stock_ledger WHERE sku_id IN (SELECT id FROM skus WHERE product_id IN (SELECT id FROM products WHERE slug LIKE 'phase5-%'))`);
   await pool.query(`DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test'))`);
   await pool.query(`DELETE FROM orders WHERE customer_id IN (SELECT id FROM users WHERE email LIKE 'phase5-%@example.test')`);

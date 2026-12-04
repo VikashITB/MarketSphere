@@ -21,6 +21,8 @@ const schema = z.object({
   RESERVATION_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(60000),
   RESERVATION_WORKER_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(100),
   MOCK_PAYMENT_WEBHOOK_SECRET: z.string().min(16),
+  COMMISSION_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
+  COMMISSION_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().max(5000).default(300),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development')
 });
 

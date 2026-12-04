@@ -13,11 +13,14 @@ test('all 13 required tables exist', async () => {
   expect(result.rows.map((row) => row.table_name).sort()).toEqual([...tables].sort());
 });
 
-test('migration is repeatable', async () => { await expect(migrate()).resolves.toBeUndefined(); const result = await pool.query('SELECT count(*)::int AS count FROM schema_migrations'); expect(result.rows[0].count).toBe(3); });
+test('migration is repeatable', async () => { await expect(migrate()).resolves.toBeUndefined(); const result = await pool.query('SELECT count(*)::int AS count FROM schema_migrations'); expect(result.rows[0].count).toBe(4); });
 test('seed is repeatable and has valid foreign keys', async () => {
   process.env.SEED_PASSWORD = process.env.SEED_PASSWORD || 'test-password-123';
   await seed(); await seed();
-  const counts = await pool.query('SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM skus) AS skus, (SELECT count(*) FROM stock_ledger) AS ledger');
+  const counts = await pool.query(`SELECT
+    (SELECT count(*) FROM users WHERE email IN ('admin@marketsphere.test','seller1@marketsphere.test','seller2@marketsphere.test','customer@marketsphere.test')) AS users,
+    (SELECT count(*) FROM skus WHERE id IN ('30000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000004')) AS skus,
+    (SELECT count(*) FROM stock_ledger WHERE idempotency_key IN ('seed-opening-MS-BOTTLE-001','seed-opening-MS-PACK-001','seed-opening-MS-LAMP-001','seed-opening-MS-LAMP-002')) AS ledger`);
   expect(Number(counts.rows[0].users)).toBe(4); expect(Number(counts.rows[0].skus)).toBe(4); expect(Number(counts.rows[0].ledger)).toBe(4);
   const invalid = await pool.query(`SELECT count(*)::int AS count FROM cart_items ci LEFT JOIN carts c ON c.id=ci.cart_id LEFT JOIN skus s ON s.id=ci.sku_id WHERE c.id IS NULL OR s.id IS NULL`); expect(invalid.rows[0].count).toBe(0);
   await pool.query(`INSERT INTO orders(id,customer_id,order_number,checkout_idempotency_key,status,currency,subtotal,total) VALUES ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000004','TEST-1','test-checkout-1','pending','INR',1,1) ON CONFLICT DO NOTHING`);

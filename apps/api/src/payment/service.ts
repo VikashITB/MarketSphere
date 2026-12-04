@@ -2,6 +2,7 @@ import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../db/client';
 import { AppError } from '../http/errors';
 import { consumeOrderReservations, releaseOrderReservations } from '../order/service';
+import { ensureCommissions } from '../commission/service';
 
 export type MockPaymentEvent = {
   id: string;
@@ -58,6 +59,7 @@ export async function processMockPayment(event: MockPaymentEvent) {
       await db.query(`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'pending'`, [order.id]);
       return { duplicate: false, accepted: false, orderId: order.id, paymentStatus: 'failed' };
     }
+    await ensureCommissions(db, order.id, order.currency);
     await insertPayment(db, event, order.id, 'succeeded');
     await db.query(`UPDATE orders SET status = 'paid', updated_at = now() WHERE id = $1 AND status = 'pending'`, [order.id]);
     return { duplicate: false, accepted: true, orderId: order.id, paymentStatus: 'succeeded' };

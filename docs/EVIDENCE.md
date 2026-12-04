@@ -180,6 +180,51 @@ The critical duplicate-webhook test delivered the same valid success event five 
 
 Known limitations: the payment provider is mocked, there is no real gateway or asynchronous external delivery, returns/refunds/commissions remain future phases, and no frontend or production deployment is included.
 
+## Phase 6 returns, MOCK refunds, and commissions
+
+Implemented endpoints:
+
+```text
+POST /returns
+GET  /returns
+GET  /returns/:returnId
+GET  /admin/returns
+POST /admin/returns/:returnId/approve
+POST /admin/returns/:returnId/reject
+POST /commission/calculate       (FastAPI service)
+```
+
+Customers can request partial returns only for their own paid or delivered order items. Quantities and refund amounts are server-derived, remaining refundable quantity is enforced transactionally, and idempotency keys prevent duplicate return requests. Admin approval creates a MOCK refund exactly once; rejection creates no refund. Foreign resources return safe 404 responses.
+
+The `004_refunds.sql` migration adds the minimal `refunds` table with unique `return_id`, `idempotency_key`, and `provider_refund_id` constraints. Refund processing locks the return/order item, derives the amount from the order-item price snapshot, records one MOCK refund, proportionally reverses the commission, and marks the return refunded. Full returns mark the order returned; partial returns do not. Returned inventory is intentionally not restocked because warehouse inspection is outside this phase.
+
+Commission calculation uses the `order_items.commission_rate` snapshot:
+
+```text
+gross_amount       = unit_price * quantity
+commission_amount  = gross_amount * commission_rate
+```
+
+The FastAPI service uses Pydantic Decimal validation and deterministic half-up rounding. Express calls it with a short timeout and uses a deterministic local fallback when unavailable. The database remains authoritative. No real payment/refund provider is contacted.
+
+Actual Phase 6 verification:
+
+```text
+python -m pytest services/commission-api -q
+5 passed in 0.56s
+
+npm.cmd run build
+tsc -p tsconfig.json
+
+$env:NODE_ENV='test'; npm.cmd --prefix apps/api test
+Test Suites: 6 passed, 6 total
+Tests:       52 passed, 52 total
+```
+
+The critical refund test sent five concurrent approvals for the same return. Exactly one refund record and one financial reversal were created; all duplicate approvals returned the same refund. Commission reversal and no-restock behavior were verified. Existing 20-parallel-reservation and five-duplicate-payment-webhook regressions also passed.
+
+Known limitations: refunds and payments are MOCK-only, there is no external provider settlement, no warehouse inspection or automatic restocking, and recommendations, FastAPI analytics expansion, frontend, and production deployment remain future work.
+
 ## Phase 4 inventory reservations
 
 Implemented endpoints:
@@ -217,4 +262,4 @@ Additional coverage verifies normal reservations, insufficient stock, duplicate 
 
 ## Final status
 
-All Phase 5 acceptance checks passed. Returns, refunds, commissions, FastAPI, and frontend work were not added. The local `.env` remains ignored and no secrets are staged.
+All Phase 6 acceptance checks passed. Recommendations, frontend, and production integrations were not added. The local `.env` remains ignored and no secrets are staged.
