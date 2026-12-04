@@ -4,8 +4,8 @@ import { AppError } from '../http/errors';
 import { authenticate, requireRole, validate, validateParams } from '../http/middleware';
 import { approveReturn, getCustomerReturn, listAdminReturns, listCustomerReturns, rejectReturn, requestReturn } from './service';
 
-const returnParams = z.object({ returnId: z.string().uuid() });
-const requestInput = z.object({ orderItemId: z.string().uuid(), quantity: z.coerce.number().int().positive(), reason: z.string().trim().min(1).max(1000) });
+const returnParams = z.object({ returnId: z.guid() });
+const requestInput = z.object({ orderItemId: z.guid(), quantity: z.coerce.number().int().positive(), reason: z.string().trim().min(1).max(1000) });
 
 export const returnRouter = Router();
 returnRouter.post('/returns', authenticate, requireRole('customer'), validate(requestInput), async (req, res, next) => {

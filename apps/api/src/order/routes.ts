@@ -4,9 +4,9 @@ import { authenticate, requireActiveSeller, requireRole, validate, validateParam
 import { AppError } from '../http/errors';
 import { checkout, getCustomerOrder, listAdminOrders, listCustomerOrders, listSellerOrders, transitionOrder } from './service';
 
-const orderParams = z.object({ orderId: z.string().uuid() });
+const orderParams = z.object({ orderId: z.guid() });
 const pageQuery = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20) });
-const checkoutInput = z.object({ reservationIds: z.array(z.string().uuid()).min(1).max(50).refine((ids) => new Set(ids).size === ids.length, 'reservationIds must be unique') });
+const checkoutInput = z.object({ reservationIds: z.array(z.guid()).min(1).max(50).refine((ids) => new Set(ids).size === ids.length, 'reservationIds must be unique') });
 const statusInput = z.object({ status: z.enum(['shipped', 'delivered', 'cancelled']) });
 
 export const orderRouter = Router();

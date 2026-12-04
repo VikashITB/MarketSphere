@@ -6,17 +6,18 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
+    "test:database": "jest --runInBand tests/database.test.ts",
     "test": "jest --runInBand",
     "start": "node dist/src/server.js",
     "payment:mock": "tsx src/services/payment-mock/cli.ts"
   },
   "dependencies": {
-    "bcrypt": "^5.1.1",
+    "bcrypt": "6.0.0",
     "dotenv": "^16.4.7",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.13.1",
-    "zod": "^3.24.1"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "^5.0.2",

@@ -301,7 +301,7 @@ Additional coverage verifies normal reservations, insufficient stock, duplicate 
 
 The existing repository had no web application, so `apps/web` now contains a strict TypeScript Next.js App Router storefront with Tailwind, TanStack Query, React Hook Form, Zod validation, and Lucide icons. Routes are `/`, `/products`, `/products/:productId`, `/cart`, `/checkout`, `/orders`, `/orders/:orderId`, `/seller`, `/admin`, `/login`, and `/register`.
 
-The customer flow uses real API contracts: public product listing/detail, authenticated persistent cart, `POST /checkout/reservations`, `POST /checkout` with an idempotency key, and order tracking. `POST /payments/mock/simulate` is a local-only authenticated demo action: the server creates a MOCK event, signs it with the private webhook secret, and sends it to the existing HMAC-verified webhook. No secret is exposed to the browser and no frontend code marks orders paid.
+The customer flow uses real API contracts: public product listing/detail, authenticated persistent cart, `POST /checkout/reservations`, `POST /checkout` with an idempotency key, and order tracking. `POST /payments/mock/simulate` is a local-only authenticated demo action. In the Phase 9 Compose stack, the API sends the order-derived amount to the internal payment-mock service, which signs the event with the private webhook secret and sends it to the existing HMAC-verified webhook. No secret is exposed to the browser and no frontend code marks orders paid.
 
 Because no cart API existed, the minimum PostgreSQL-backed API was added:
 
@@ -339,6 +339,95 @@ The production web build generated all 12 routes. The component test verifies st
 
 Known limitations: browser automation was not added, images are intentionally represented by lightweight product visuals, the MOCK payment simulator is local development only, and seller/admin summaries are derived from available list endpoints rather than dedicated analytics APIs. No cloud deployment or real payment provider was added.
 
+## Phase 9 Docker Compose, CI, and dependency security
+
+The root Compose configuration contains PostgreSQL 16, Express API, Next.js storefront, FastAPI analytics, and the separate explicitly **MOCK** payment signer. The API waits for PostgreSQL and analytics health, then executes the existing transactional migrations and optional development seed before serving. The frontend waits for API and payment-mock health. All five services have healthchecks and restart policies. The API, web, analytics, and payment-mock runtime images use non-root users.
+
+Network and persistence boundaries:
+
+- Internal `database` network: only PostgreSQL and API. PostgreSQL has no published port.
+- Separate internal `frontend`, `analytics`, and `payment` networks grant the API-to-web proxy, API-to-FastAPI, and API-to-payment-mock paths respectively.
+- `edge` bridge: only API and web; their host ports are bound to loopback. Analytics/payment-mock are not host-published.
+- Persistent volume `marketsphere_compose_pgdata`, resolved by Docker to `marketsphere_marketsphere_compose_pgdata`. This is separate from the protected `marketsphere_pgdata` mounted by `marketsphere-postgres` on port 5434. No `down -v` or database reset was used.
+- `.env` and nested env files are excluded from Docker build contexts; Compose credentials are required environment variables with no committed default secrets.
+
+Actual Compose and image results (2026-12-04):
+
+```text
+docker compose config --quiet
+valid
+
+docker compose pull postgres
+Image postgres:16 Pulled
+
+docker compose build --parallel
+Image marketsphere-api Built
+Image marketsphere-web Built
+Image marketsphere-analytics Built
+Image marketsphere-payment-mock Built
+
+docker compose up --build -d
+All five services started; final status reported healthy for postgres, api, web, analytics, and payment-mock.
+```
+
+The first startup attempt found an omitted FastAPI pin in the new requirements; that dependency was added and the analytics image rebuilt. The first API startup also caught a CRLF shell-entrypoint issue; the Dockerfile now normalizes the script before execution. The final stack and healthchecks passed after both corrections.
+
+Host checks used actual configured ports 3100 (API) and 3101 (web), bound to `127.0.0.1`; `.env.example` defaults are 3200 and 3201:
+
+```text
+API /health: {"status":"ok"}
+API /products: 3 seeded products from the Compose PostgreSQL database
+Analytics /health: HTTP 200 {"status":"ok","service":"analytics"}
+Payment mock /health: HTTP 200 {"status":"ok","mock":true}
+Storefront: HTTP 200
+Storefront /api/products proxy: HTTP 200, 3 products
+API-to-analytics and API-to-payment-mock health requests: HTTP 200
+Payment-mock-to-API health connectivity: HTTP 200
+Web container could not resolve/reach payment-mock or PostgreSQL
+PostgreSQL pg_isready: accepting connections
+Protected marketsphere-postgres: remained running and healthy on port 5434
+Compose PostgreSQL: healthy, no host port mapping
+```
+
+Migrations were run twice inside the API container and returned successfully. The Compose database retained four migration records, four synthetic seed users, and four seed SKUs. Restarting the API repeated startup initialization and remained healthy with the same counts, demonstrating migration/seed idempotence.
+
+An actual seeded-customer purchase was completed through the running local stack:
+
+```text
+login=success
+cart items=2
+reservation=created
+checkout=created
+signed MOCK payment webhook=success
+final order status=paid
+total=1598.00 INR
+```
+
+The API forwarded the simulation to the internal payment-mock service; the order being paid confirms the signer-to-webhook HMAC flow. This was an exercised successful customer purchase, not a claim about a real payment provider.
+
+Actual tests and dependency audits:
+
+```text
+API npm run build: passed (TypeScript)
+API npm run test:database: 1 suite passed, 4 tests passed
+API npm test: 8 suites passed, 60 tests passed
+Frontend clean npm ci: passed (476 packages audited)
+Frontend typecheck: passed
+Frontend Jest: 1 suite passed, 1 test passed
+Next.js 16.5.0 production build: passed; 11 routes generated
+FastAPI pytest: 9 passed
+Docker Next.js production build: compiled successfully
+npm audit apps/api: 0 vulnerabilities
+npm audit apps/web: 0 vulnerabilities
+npm audit services/payment-mock: 0 vulnerabilities
+```
+
+The initial API audit had two high and one critical finding: `zod` high, and vulnerable `tar`/`@mapbox/node-pre-gyp` transitives from `bcrypt`. The frontend audit showed vulnerable Next.js, PostCSS, and Zod. Updated API bcrypt to 6.0.0 (removing the vulnerable pre-gyp/tar chain), Zod to 4.6.7, Next.js to 16.5.0, PostCSS to 8.5.23, and the React Hook Form Zod resolver to 5.2.2. The Zod v4 UUID validation difference was handled with its less restrictive GUID validator to preserve existing API behavior; the full API regression suite passed afterward. Post-update `npm audit` reported zero vulnerabilities in all three Node projects. npm deprecation notices remain for some test-only transitive packages; they were not reported as audit vulnerabilities.
+
+`services/commission-api/requirements.txt` now pins the Python runtime and test dependency set. ESLint remains unconfigured, so it was not run; GitHub Actions has read-only API, frontend, analytics, and Docker jobs on pull requests and pushes to `main`, but a hosted Actions run was not triggered locally. The web build emits the upstream Next.js warning that React 18 is deprecated in Next.js 16 and will be removed in Next.js 17; the current locked React 18 app passes typecheck, tests, and production build. No cloud deployment, image publishing, real payment provider, Redis, or BullMQ was added.
+
+The ignored local `.env` contains Compose-only generated credentials; it was not staged. The protected host PostgreSQL database `marketsphere_dev` was not reset or modified.
+
 ## Final status
 
-All Phase 8 verification checks passed. The local `.env` remains ignored and no secrets are staged.
+Phase 8 and Phase 9 implementation and the listed local checks are complete. No cloud deployment was performed.

@@ -4,8 +4,8 @@ import { AppError } from '../http/errors';
 import { authenticate, requireRole, validate, validateParams } from '../http/middleware';
 import { cancelReservation, createReservation, getReservation, listReservations } from './service';
 
-const createInput = z.object({ skuId: z.string().uuid(), quantity: z.coerce.number().int().positive() });
-const reservationParams = z.object({ reservationId: z.string().uuid() });
+const createInput = z.object({ skuId: z.guid(), quantity: z.coerce.number().int().positive() });
+const reservationParams = z.object({ reservationId: z.guid() });
 
 export const reservationRouter = Router();
 const customerOnly = [authenticate, requireRole('customer')];

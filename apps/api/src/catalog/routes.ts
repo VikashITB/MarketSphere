@@ -4,8 +4,8 @@ import { AppError } from '../http/errors';
 import { authenticate, requireActiveSeller, requireRole, sellerProductOwnership, sellerSkuOwnership, validate, validateParams, validateQuery } from '../http/middleware';
 import { adjustInventory, createProduct, createSku, getPublicProduct, getSellerProduct, listPublicProducts, listSellerProducts, updateProduct, updateSku } from './service';
 
-const idParams = z.object({ productId: z.string().uuid() });
-const skuParams = z.object({ skuId: z.string().uuid() });
+const idParams = z.object({ productId: z.guid() });
+const skuParams = z.object({ skuId: z.guid() });
 const productInput = z.object({
   name: z.string().trim().min(1).max(200), slug: z.string().trim().min(1).max(160).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   description: z.string().max(5000).optional(), category: z.string().trim().min(1).max(100), status: z.enum(['draft', 'active', 'archived']).optional()
@@ -13,13 +13,13 @@ const productInput = z.object({
 const productPatch = productInput.partial().refine((value) => Object.keys(value).length > 0, 'At least one product field is required');
 const skuInput = z.object({
   skuCode: z.string().trim().min(1).max(100), price: z.coerce.number().positive(), currency: z.string().trim().length(3).regex(/^[A-Za-z]{3}$/).transform((value) => value.toUpperCase()).optional(),
-  attributes: z.record(z.unknown()).optional(), stockOnHand: z.coerce.number().int().min(0).optional()
+  attributes: z.record(z.string(), z.unknown()).optional(), stockOnHand: z.coerce.number().int().min(0).optional()
 });
 const skuPatch = skuInput.omit({ stockOnHand: true }).partial().refine((value) => Object.keys(value).length > 0, 'At least one SKU field is required');
 const inventoryInput = z.object({
   quantityDelta: z.coerce.number().int().refine((value) => value !== 0, 'quantityDelta cannot be zero'),
   movementType: z.enum(['purchase', 'sale', 'return', 'adjustment', 'reservation_release']).default('adjustment'),
-  referenceId: z.string().uuid().optional()
+  referenceId: z.guid().optional()
 });
 const publicQuery = z.object({ search: z.string().trim().max(100).optional(), category: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20) });
 

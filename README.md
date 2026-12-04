@@ -35,4 +35,60 @@ PostgreSQL is authoritative. The schema has exactly 13 core business tables: use
 
 Frontend routes are `/`, `/products`, `/products/:productId`, `/cart`, `/checkout`, `/orders`, `/orders/:orderId`, `/seller`, `/admin`, `/login`, and `/register`. The customer journey is product discovery → persistent PostgreSQL cart → server-side reservation → idempotent checkout → signed local MOCK payment simulation → order tracking. Seller and admin pages use existing ownership-protected APIs; frontend role navigation is not security enforcement.
 
-The local MOCK browser action is `POST /payments/mock/simulate`, available only outside production to authenticated customers. The API creates and signs the event with `MOCK_PAYMENT_WEBHOOK_SECRET`, then posts it to `/webhooks/payments/mock`; the secret never reaches the browser. CLI simulation remains available with `npm --prefix apps/api run payment:mock -- <order-id> succeeded <amount> INR`.
+The local MOCK browser action is `POST /payments/mock/simulate`, available only outside production to authenticated customers. The API sends the order-derived amount to the internal payment-mock service, which signs the event with `MOCK_PAYMENT_WEBHOOK_SECRET` and posts it to `/webhooks/payments/mock`; the secret never reaches the browser. CLI simulation remains available with `npm --prefix apps/api run payment:mock -- <order-id> succeeded <amount> INR`.
+
+## Phase 9: local Docker Compose and CI
+
+The root `docker-compose.yml` runs the existing Express API, Next.js storefront, FastAPI analytics/commission service, and a separate **MOCK** payment signer alongside PostgreSQL 16. The API applies the existing transactional migrations before it listens. Local synthetic seed data is enabled by `SEED_DEVELOPMENT_DATA=true`; the seed is repeatable and is not run by CI or a production configuration.
+
+### Prepare and start locally
+
+Copy `.env.example` to `.env` only if you do not already have a local `.env`. Otherwise, preserve it and fill in the Compose settings shown in `.env.example`. Set non-placeholder values for `POSTGRES_PASSWORD`, `SEED_PASSWORD`, `JWT_ACCESS_SECRET` (at least 32 characters), and `MOCK_PAYMENT_WEBHOOK_SECRET` (at least 16 characters). Use a URL-safe PostgreSQL password because it is included in the API's `DATABASE_URL`. Keep `.env` private and untracked.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Edit .env and replace the local-only placeholder credentials before starting.
+docker compose up --build
+```
+
+The default storefront is [http://localhost:3201](http://localhost:3201) and the API is [http://localhost:3200](http://localhost:3200). Change `WEB_HOST_PORT` and `API_HOST_PORT` in `.env` to avoid local port conflicts. Only these two ports are published, bound to loopback; analytics, the payment mock, and PostgreSQL have no host port mapping.
+
+Verify startup with:
+
+```powershell
+docker compose ps
+Invoke-RestMethod http://localhost:3200/health
+Invoke-RestMethod http://localhost:3200/products
+Invoke-WebRequest http://localhost:3201
+docker compose exec -T analytics python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"
+docker compose exec -T payment-mock node -e "fetch('http://localhost:3002/health').then(async r => { console.log(await r.text()); if (!r.ok) process.exitCode = 1; }).catch(e => { console.error(e); process.exitCode = 1; })"
+```
+
+All five services should report `healthy` in `docker compose ps`. The public product listing reads seeded PostgreSQL data through the API. Sign in at `/login` with `admin@marketsphere.test`, `seller1@marketsphere.test`, `seller2@marketsphere.test`, or `customer@marketsphere.test`; use the local `SEED_PASSWORD` from `.env`. The seeded customer already has products in the cart. Complete checkout in the storefront and choose **Simulate MOCK payment**; the API sends only the order-derived amount to the internal payment-mock service, which signs the webhook with the private secret and delivers it to the API. The browser never receives the webhook secret.
+
+Useful operations:
+
+```powershell
+docker compose logs -f api web analytics payment-mock
+docker compose exec -T api node dist/src/db/migrate.js
+docker compose stop
+```
+
+The migration command can be repeated safely. `docker compose stop` preserves the named database volume; `docker compose down` also preserves named volumes unless `-v` is supplied. Do not use `docker compose down -v` for this development data.
+
+### Network and persistence
+
+The internal `database` network contains only PostgreSQL and the API; PostgreSQL is not published to the host. Separate internal networks restrict communication: `frontend` connects web to API, `analytics` connects API to FastAPI, and `payment` connects API to the payment-mock webhook signer. A small edge bridge is attached only to the API and web so their ports can be published on host loopback; analytics, payment-mock, and PostgreSQL have no host mapping. The Next.js `/api/*` proxy uses `http://api:3000`, never a container-internal `localhost` URL. The Compose named volume is `marketsphere_compose_pgdata` (Docker's fully qualified volume name is prefixed by the Compose project); it is distinct from the existing `marketsphere_pgdata` used by the separately managed `marketsphere-postgres` container on host port 5434. Compose does not mount, replace, or expose that database.
+
+Each service has a healthcheck. Compose waits for healthy PostgreSQL and analytics before the API starts migrations; the web waits for the healthy API and payment-mock. The API and payment mock run as non-root users in their runtime images and handle termination signals. The PostgreSQL image uses its standard privilege-dropping entrypoint.
+
+### GitHub Actions
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`:
+
+- API: reproducible `npm ci`, PostgreSQL 16 service, migrations, isolated database tests, full Jest/Supertest suite, and TypeScript build.
+- Frontend: reproducible install, TypeScript typecheck, Jest tests, and Next.js production build. ESLint is not run because this repository has no ESLint configuration.
+- Analytics: pinned Python dependencies and the complete pytest suite.
+- Docker: Compose configuration validation, PostgreSQL image pull, and builds of all four application images. Images are not published or deployed.
+
+All CI credentials are synthetic and local to the workflow; no cloud credentials are required. No cloud deployment, production secrets, real payment provider, or production hosting configuration is included.

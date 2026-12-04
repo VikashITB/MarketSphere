@@ -1,0 +1,114 @@
+name: marketsphere
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    volumes:
+      - marketsphere_compose_pgdata:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  analytics:
+    build:
+      context: .
+      dockerfile: services/commission-api/Dockerfile
+    networks: [analytics]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      SEED_PASSWORD: ${SEED_PASSWORD:?Set SEED_PASSWORD in .env}
+      SEED_DEVELOPMENT_DATA: ${SEED_DEVELOPMENT_DATA:-true}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}
+      RESERVATION_TTL_SECONDS: ${RESERVATION_TTL_SECONDS:-900}
+      MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:?Set MOCK_PAYMENT_WEBHOOK_SECRET in .env}
+      COMMISSION_SERVICE_URL: http://analytics:8000
+      RECOMMENDATION_SERVICE_URL: http://analytics:8000
+      MOCK_PAYMENT_API_URL: http://api:3000
+      PAYMENT_MOCK_SERVICE_URL: http://payment-mock:3002
+      NODE_ENV: development
+    depends_on:
+      postgres: { condition: service_healthy }
+      analytics: { condition: service_healthy }
+    networks: [database, analytics, payment, frontend, edge]
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-3200}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  payment-mock:
+    build:
+      context: .
+      dockerfile: services/payment-mock/Dockerfile
+    environment:
+      PORT: 3002
+      API_WEBHOOK_URL: http://api:3000
+      MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:?Set MOCK_PAYMENT_WEBHOOK_SECRET in .env}
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [payment]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:3000
+    environment:
+      API_URL: http://api:3000
+    depends_on:
+      api: { condition: service_healthy }
+      payment-mock: { condition: service_healthy }
+    networks: [frontend, edge]
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-3201}:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+networks:
+  database:
+    internal: true
+  analytics:
+    internal: true
+  payment:
+    internal: true
+  frontend:
+    internal: true
+  edge:
+
+volumes:
+  marketsphere_compose_pgdata:

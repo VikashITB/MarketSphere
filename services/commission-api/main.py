@@ -6,6 +6,11 @@ from pydantic import BaseModel, Field, ConfigDict
 app = FastAPI(title="MarketSphere MOCK Commission Calculator")
 
 
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "analytics"}
+
+
 class CommissionRequest(BaseModel):
     gross_amount: Decimal = Field(ge=Decimal("0"))
     commission_rate: Decimal = Field(ge=Decimal("0"), le=Decimal("1"))
