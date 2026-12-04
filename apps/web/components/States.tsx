@@ -1,0 +1,3 @@
+export function Loading({ label = 'Loading' }: { label?: string }) { return <div className="grid min-h-40 place-items-center text-sm text-slate-500"><span className="animate-pulse">{label}…</span></div>; }
+export function Empty({ title, text }: { title: string; text: string }) { return <div className="card p-10 text-center"><h2 className="text-xl font-bold">{title}</h2><p className="mt-2 text-slate-500">{text}</p></div>; }
+export function ErrorState({ message = 'We could not load this right now.' }: { message?: string }) { return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{message}</div>; }

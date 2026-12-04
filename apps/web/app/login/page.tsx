@@ -1,0 +1,10 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useAuth } from '@/components/auth';
+const schema = z.object({ email: z.string().email('Enter a valid email'), password: z.string().min(8, 'Use at least 8 characters') });
+type Form = z.infer<typeof schema>;
+export default function LoginPage() { const { register, handleSubmit, formState: { errors, isSubmitting }, setError } = useForm<Form>({ resolver: zodResolver(schema) }); const { login } = useAuth(); const router = useRouter(); return <main className="shell grid min-h-[calc(100vh-4rem)] max-w-xl place-items-center py-12"><form className="card w-full p-8 sm:p-10" onSubmit={handleSubmit(async (data) => { try { await login(data.email, data.password); router.push('/'); } catch (error) { setError('root', { message: error instanceof Error ? error.message : 'Unable to log in' }); } })}><p className="eyebrow">Welcome back</p><h1 className="mt-2 text-3xl font-black">Log in to MarketSphere</h1><p className="mt-2 text-slate-500">Your cart and orders are waiting.</p><label className="mt-8 block text-sm font-semibold">Email<input className="field mt-2" {...register('email')} type="email" autoComplete="email"/>{errors.email && <small className="text-red-600">{errors.email.message}</small>}</label><label className="mt-4 block text-sm font-semibold">Password<input className="field mt-2" {...register('password')} type="password" autoComplete="current-password"/>{errors.password && <small className="text-red-600">{errors.password.message}</small>}</label>{errors.root && <p role="alert" className="mt-4 text-sm text-red-600">{errors.root.message}</p>}<button className="button mt-6 w-full" disabled={isSubmitting}>{isSubmitting ? 'Logging in…' : 'Log in'}</button><p className="mt-6 text-center text-sm text-slate-500">New here? <Link className="font-bold text-teal" href="/register">Create an account</Link></p></form></main>; }

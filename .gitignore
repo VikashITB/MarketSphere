@@ -1,9 +1,11 @@
 node_modules/
 dist/
+.next/
 coverage/
 .env
 .env.*
 !.env.example
 *.log
+*.tsbuildinfo
 __pycache__/
 .pytest_cache/

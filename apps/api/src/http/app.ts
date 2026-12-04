@@ -7,9 +7,10 @@ import { authenticate, errorHandler, requireRole, requestId, validate } from './
 import { catalogRouter } from '../catalog/routes';
 import { reservationRouter } from '../reservation/routes';
 import { orderRouter } from '../order/routes';
-import { mockPaymentRouter } from '../payment/routes';
+import { mockPaymentRouter, mockPaymentSimulationRouter } from '../payment/routes';
 import { returnRouter } from '../return/routes';
 import { recommendationRouter } from '../recommendation/routes';
+import { cartRouter } from '../cart/routes';
 
 const credentials = z.object({
   email: z.string().email().transform((value) => value.trim().toLowerCase()),
@@ -42,6 +43,7 @@ export function createApp() {
   app.use(requestId);
   app.use('/webhooks/payments/mock', mockPaymentRouter);
   app.use(express.json({ limit: '32kb' }));
+  app.use(mockPaymentSimulationRouter);
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
@@ -82,6 +84,7 @@ export function createApp() {
   app.get('/auth/me', authenticate, (req, res) => res.json({ user: accountResponse(req.user!) }));
   app.get('/admin/check', authenticate, requireRole('admin'), (_req, res) => res.json({ authorized: true }));
   app.use(catalogRouter);
+  app.use(cartRouter);
   app.use(reservationRouter);
   app.use(orderRouter);
   app.use(returnRouter);

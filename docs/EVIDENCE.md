@@ -297,6 +297,48 @@ The critical parallel test sent 20 simultaneous authenticated checkout requests 
 
 Additional coverage verifies normal reservations, insufficient stock, duplicate and conflicting idempotency keys, concurrent duplicate requests, expiry and repeated worker execution, ownership-safe reads/cancellation, exact-once cancellation release, rollback on failed reservation, invalid quantities, reservation availability bounds, and Phase 3 inventory-adjustment compatibility.
 
+## Phase 8 marketplace frontend
+
+The existing repository had no web application, so `apps/web` now contains a strict TypeScript Next.js App Router storefront with Tailwind, TanStack Query, React Hook Form, Zod validation, and Lucide icons. Routes are `/`, `/products`, `/products/:productId`, `/cart`, `/checkout`, `/orders`, `/orders/:orderId`, `/seller`, `/admin`, `/login`, and `/register`.
+
+The customer flow uses real API contracts: public product listing/detail, authenticated persistent cart, `POST /checkout/reservations`, `POST /checkout` with an idempotency key, and order tracking. `POST /payments/mock/simulate` is a local-only authenticated demo action: the server creates a MOCK event, signs it with the private webhook secret, and sends it to the existing HMAC-verified webhook. No secret is exposed to the browser and no frontend code marks orders paid.
+
+Because no cart API existed, the minimum PostgreSQL-backed API was added:
+
+```text
+GET    /cart
+POST   /cart/items
+PATCH  /cart/items/:itemId
+DELETE /cart/items/:itemId
+```
+
+It validates active products/SKUs, availability, ownership, duplicate SKU consolidation, and server-derived totals without reserving stock when items are added. Seller and admin screens use the existing seller catalog/inventory, seller order, admin order, return, and fulfillment APIs. Frontend role navigation is convenience only; Express remains authoritative.
+
+Actual Phase 8 verification:
+
+```text
+npm.cmd run web:typecheck
+tsc --noEmit
+
+npm.cmd run web:test
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+
+npm.cmd run web:build
+Next.js 14.2.35
+Compiled successfully
+Generating static pages (12/12)
+
+$env:NODE_ENV='test'; npm.cmd --prefix apps/api test
+Test Suites: 8 passed, 8 total
+Tests:       60 passed, 60 total
+Time:        19.74 s
+```
+
+The production web build generated all 12 routes. The component test verifies storefront product card price, seller, and availability presentation. Backend regressions include four real PostgreSQL cart integration tests. The API and web are started separately with `npm start` and `npm run web:dev`; the Next rewrite uses `API_URL` and defaults to `http://127.0.0.1:3000`. ESLint is not configured in the existing repository; `next lint` therefore opens its first-run interactive configuration prompt and was not used as a passing check.
+
+Known limitations: browser automation was not added, images are intentionally represented by lightweight product visuals, the MOCK payment simulator is local development only, and seller/admin summaries are derived from available list endpoints rather than dedicated analytics APIs. No cloud deployment or real payment provider was added.
+
 ## Final status
 
-All Phase 7 acceptance checks passed. Frontend and production integrations were not added. The local `.env` remains ignored and no secrets are staged.
+All Phase 8 verification checks passed. The local `.env` remains ignored and no secrets are staged.

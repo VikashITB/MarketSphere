@@ -1,0 +1,5 @@
+export type User = { id: string; fullName: string; email: string; role: 'customer' | 'seller' | 'admin' };
+export type Sku = { id: string; skuCode: string; price: number | string; currency: string; attributes: Record<string, unknown>; stockOnHand: number; reservedQty: number; availableQty: number };
+export type Product = { id: string; name: string; slug: string; description?: string; category: string; status: string; seller: { displayName: string; slug: string }; skus: Sku[] };
+export type Cart = { items: Array<{ id: string; skuId: string; skuCode: string; quantity: number; price: number | string; currency: string; availableQty: number; product: { id: string; name: string }; seller: { displayName: string }; lineTotal: number }>; subtotal: number; currency: string };
+export type Order = { id: string; orderNumber: string; status: string; currency: string; subtotal: number | string; total: number | string; createdAt: string; items: Array<{ id: string; productName: string; skuCode: string; unitPrice: number | string; quantity: number; lineTotal: number | string; sellerId: string }> };

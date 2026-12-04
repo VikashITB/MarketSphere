@@ -7,6 +7,10 @@
     "db:setup": "npm --prefix apps/api run db:setup",
     "db:test": "npm --prefix apps/api run test",
     "build": "npm --prefix apps/api run build",
-    "start": "npm --prefix apps/api run start"
+    "start": "npm --prefix apps/api run start",
+    "web:dev": "npm --prefix apps/web run dev",
+    "web:build": "npm --prefix apps/web run build",
+    "web:typecheck": "npm --prefix apps/web run typecheck",
+    "web:test": "npm --prefix apps/web run test"
   }
 }

@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { authenticate, requireRole, validate, validateParams } from '../http/middleware';
+import { addCartItem, deleteCartItem, getCart, updateCartItem } from './service';
+const itemInput = z.object({ skuId: z.string().uuid(), quantity: z.coerce.number().int().positive().max(100) });
+const itemParams = z.object({ itemId: z.string().uuid() });
+export const cartRouter = Router();
+cartRouter.use('/cart', authenticate, requireRole('customer'));
+cartRouter.get('/cart', async (req, res, next) => { try { res.json({ cart: await getCart(req.user!.id) }); } catch (error) { next(error); } });
+cartRouter.post('/cart/items', validate(itemInput), async (req, res, next) => { try { res.status(201).json({ cart: await addCartItem(req.user!.id, req.body) }); } catch (error) { next(error); } });
+cartRouter.patch('/cart/items/:itemId', validateParams(itemParams), validate(itemInput.pick({ quantity: true })), async (req, res, next) => { try { res.json({ cart: await updateCartItem(req.user!.id, req.params.itemId as string, req.body.quantity) }); } catch (error) { next(error); } });
+cartRouter.delete('/cart/items/:itemId', validateParams(itemParams), async (req, res, next) => { try { res.json({ cart: await deleteCartItem(req.user!.id, req.params.itemId as string) }); } catch (error) { next(error); } });

@@ -25,6 +25,7 @@ const schema = z.object({
   COMMISSION_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().max(5000).default(300),
   RECOMMENDATION_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
   RECOMMENDATION_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().max(5000).default(300),
+  MOCK_PAYMENT_API_URL: z.string().url().default('http://127.0.0.1:3000'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development')
 });
 
