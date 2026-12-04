@@ -103,6 +103,41 @@ tsc -p tsconfig.json
 
 The tests cover registration, duplicate email, role escalation prevention, bcrypt login, invalid/wrong/expired access tokens, refresh rotation, refresh reuse family revocation, logout, inactive accounts, admin role enforcement, seller/customer ownership 404s, request IDs, Zod 400 responses, safe errors, and all Phase 1 regression tests.
 
+## Phase 3 catalog and inventory
+
+Implemented endpoints:
+
+```text
+GET    /products?search=...&category=...&page=1&limit=20
+GET    /products/:productId
+GET    /seller/products
+POST   /seller/products
+GET    /seller/products/:productId
+PATCH  /seller/products/:productId
+POST   /seller/products/:productId/skus
+PATCH  /seller/skus/:skuId
+POST   /seller/skus/:skuId/inventory-adjustments
+```
+
+Seller identity is resolved from the authenticated user and the `sellers` table. Foreign products and SKUs return safe 404 responses. Inactive seller accounts cannot manage catalog or inventory. Public discovery returns active products only, seller display information, SKU pricing, stock, reserved, and available quantities, with search, category filtering, and bounded pagination.
+
+Inventory adjustments insert the stock-ledger row and perform an atomic conditional SKU stock update in one PostgreSQL transaction. The update requires resulting stock to be non-negative and no lower than `reserved_qty`. `Idempotency-Key` is unique in the existing `stock_ledger` table; replaying the same key and payload returns the existing balance without a second stock change, while a conflicting payload returns 409.
+
+Actual Phase 3 verification:
+
+```text
+$env:NODE_ENV='test'; npm.cmd run db:test
+Test Suites: 3 passed, 3 total
+Tests:       27 passed, 27 total
+
+npm.cmd run build
+tsc -p tsconfig.json
+```
+
+The catalog suite verifies active discovery, search, category filtering, pagination, hidden inactive products, product detail/SKUs, seller CRUD ownership, SKU ownership, inventory additions/reductions, negative/reserved-stock rejection, idempotency, invalid input, and inactive-seller rejection. Phase 1 and Phase 2 regression suites also pass.
+
+Known limitations: reservations, carts, checkout, payments, order workflows, frontend, rate limiting, and background jobs remain future phases.
+
 ## Final status
 
-All Phase 2 acceptance checks passed. No Phase 3 work was added. The local `.env` remains ignored and no secrets are staged.
+All Phase 3 acceptance checks passed. No cart, checkout, reservation, payment, order, or frontend work was added. The local `.env` remains ignored and no secrets are staged.

@@ -7,7 +7,7 @@ import { AppError } from './errors';
 import { pool } from '../db/client';
 
 declare global {
-  namespace Express { interface Request { requestId: string; user?: Awaited<ReturnType<typeof currentAccount>> } }
+  namespace Express { interface Request { requestId: string; user?: Awaited<ReturnType<typeof currentAccount>>; sellerId?: string; validatedQuery?: unknown } }
 }
 
 export const requestId: RequestHandler = (req, res, next) => {
@@ -22,6 +22,18 @@ const cryptoRandomId = () => `${Date.now().toString(36)}-${Math.random().toStrin
 export function validate<T>(schema: ZodType<T>): RequestHandler {
   return (req, _res, next) => {
     try { req.body = schema.parse(req.body); next(); } catch (error) { next(error); }
+  };
+}
+
+export function validateParams<T>(schema: ZodType<T>): RequestHandler {
+  return (req, _res, next) => {
+    try { req.params = schema.parse(req.params) as typeof req.params; next(); } catch (error) { next(error); }
+  };
+}
+
+export function validateQuery<T>(schema: ZodType<T>): RequestHandler {
+  return (req, _res, next) => {
+    try { req.validatedQuery = schema.parse(req.query); next(); } catch (error) { next(error); }
   };
 }
 
@@ -42,6 +54,41 @@ export const requireRole = (...roles: Role[]): RequestHandler => (req, _res, nex
   if (!req.user) return next(new AppError(401, 'UNAUTHENTICATED', 'Authentication required'));
   if (!roles.includes(req.user.role)) return next(new AppError(403, 'FORBIDDEN', 'Insufficient permissions'));
   next();
+};
+
+export const requireActiveSeller: RequestHandler = async (req, _res, next) => {
+  try {
+    if (!req.user) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
+    if (req.user.role !== 'seller') throw new AppError(403, 'FORBIDDEN', 'Seller permissions required');
+    const result = await pool.query<{ id: string }>(
+      `SELECT s.id FROM sellers s JOIN users u ON u.id = s.user_id
+       WHERE s.user_id = $1 AND s.status = 'active' AND u.is_active = true`, [req.user.id]
+    );
+    if (!result.rowCount) throw new AppError(403, 'SELLER_INACTIVE', 'Seller account is inactive');
+    req.sellerId = result.rows[0].id;
+    next();
+  } catch (error) { next(error); }
+};
+
+export const sellerProductOwnership: RequestHandler = async (req, _res, next) => {
+  try {
+    if (!req.sellerId) throw new AppError(403, 'FORBIDDEN', 'Seller permissions required');
+    const result = await pool.query('SELECT 1 FROM products WHERE id = $1 AND seller_id = $2', [req.params.productId, req.sellerId]);
+    if (!result.rowCount) throw new AppError(404, 'NOT_FOUND', 'Resource not found');
+    next();
+  } catch (error) { next(error); }
+};
+
+export const sellerSkuOwnership: RequestHandler = async (req, _res, next) => {
+  try {
+    if (!req.sellerId) throw new AppError(403, 'FORBIDDEN', 'Seller permissions required');
+    const result = await pool.query(
+      `SELECT 1 FROM skus k JOIN products p ON p.id = k.product_id
+       WHERE k.id = $1 AND p.seller_id = $2`, [req.params.skuId, req.sellerId]
+    );
+    if (!result.rowCount) throw new AppError(404, 'NOT_FOUND', 'Resource not found');
+    next();
+  } catch (error) { next(error); }
 };
 
 export const sellerOwnership: RequestHandler = async (req, _res, next) => {
