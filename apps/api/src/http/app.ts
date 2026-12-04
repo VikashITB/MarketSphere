@@ -20,11 +20,14 @@ const registration = credentials.extend({ fullName: z.string().trim().min(1).max
 
 function refreshCookie(token: string): string {
   const secure = env.NODE_ENV === 'production' ? '; Secure' : '';
-  return `refresh_token=${encodeURIComponent(token)}; HttpOnly; Path=/auth; SameSite=Lax; Max-Age=${env.REFRESH_TOKEN_TTL_SECONDS}${secure}`;
+  // The browser talks to the API through the Next.js /api proxy. A /auth cookie
+  // would not be sent to the browser-visible /api/auth/refresh path after a
+  // full navigation, so scope the HttpOnly session cookie to the application.
+  return `refresh_token=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${env.REFRESH_TOKEN_TTL_SECONDS}${secure}`;
 }
 
 function clearRefreshCookie(): string {
-  return 'refresh_token=; HttpOnly; Path=/auth; SameSite=Lax; Max-Age=0';
+  return 'refresh_token=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0';
 }
 
 function readRefreshCookie(req: Request): string | undefined {

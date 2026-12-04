@@ -337,7 +337,7 @@ Time:        19.74 s
 
 The production web build generated all 12 routes. The component test verifies storefront product card price, seller, and availability presentation. Backend regressions include four real PostgreSQL cart integration tests. The API and web are started separately with `npm start` and `npm run web:dev`; the Next rewrite uses `API_URL` and defaults to `http://127.0.0.1:3000`. ESLint is not configured in the existing repository; `next lint` therefore opens its first-run interactive configuration prompt and was not used as a passing check.
 
-Known limitations: browser automation was not added, images are intentionally represented by lightweight product visuals, the MOCK payment simulator is local development only, and seller/admin summaries are derived from available list endpoints rather than dedicated analytics APIs. No cloud deployment or real payment provider was added.
+Known limitations: images are intentionally represented by lightweight product visuals, the MOCK payment simulator is local development only, and seller/admin summaries are derived from available list endpoints rather than dedicated analytics APIs. No cloud deployment or real payment provider was added.
 
 ## Phase 9 Docker Compose, CI, and dependency security
 
@@ -568,8 +568,9 @@ Observed results:
 - API: 8 suites and 60 tests passed; database integration: 1 suite and 4 tests passed; TypeScript build passed.
 - Frontend: typecheck passed; Jest 1 suite/1 test passed; Next production build passed with the existing React 18 deprecation warning.
 - FastAPI: 9 tests passed.
-- Playwright: the role-navigation/ownership test passed. The purchase test reached the real storefront but remained on the frontend `Loading...` state for search/product data; it failed before checkout. Direct requests to the same proxied product endpoints returned valid JSON. This is not reported as a successful browser purchase.
-- Docker Compose validation/build could not be rerun in this environment because access to the local Docker named pipe was denied (`permission denied while trying to connect to the docker API`). Existing Phase 9 Compose evidence remains unchanged; no hosted run was claimed.
+- Playwright: both tests passed. The purchase journey returned 200 product/catalog responses, 200 login, 200 refresh after navigation, 201 cart/reservation/checkout responses, 200 MOCK payment simulation, and a paid order detail. The ownership test also passed.
+- Root cause fixed: the API issued the HttpOnly refresh cookie with `Path=/auth`, but the browser-visible Next proxy path is `/api/auth/refresh`; after navigation the cookie was not sent, access-token memory was lost, and protected queries stayed in their loading/error state. The cookie path is now `/`. Production verification also required rebuilding Next with its build-time `API_URL`; the proxy target is not runtime-configurable through `next.config.mjs` rewrites.
+- Docker Compose validation/build could not be rerun in this environment because access to the local Docker named pipe was denied (`permission denied while trying to connect to the docker API`). Docker context was `default`; `docker info` and `docker compose ps` both failed at the daemon socket. Existing Phase 9 Compose evidence remains unchanged; no hosted run was claimed.
 - `npm audit` could not query the registry in this environment. Existing Phase 9 audit results are preserved, but no new audit result is claimed here.
 
-The Playwright suite uses the real storefront, synthetic seeded account, backend role/ownership checks, and the labelled MOCK payment action. It requires a running stack and `SEED_PASSWORD`; it does not bypass backend validation. The current purchase test is intentionally left failing at the real frontend loading blocker so the submission does not overstate browser coverage.
+The Playwright suite uses the real storefront, synthetic seeded account, backend role/ownership checks, and the labelled MOCK payment action. It requires a running stack and `SEED_PASSWORD`; it does not bypass backend validation. The passing verification used isolated local API, web, and payment-mock processes backed by the existing PostgreSQL development database; no database reset or volume deletion was performed.

@@ -10,7 +10,8 @@ test('customer can complete the real storefront purchase and MOCK payment flow',
   await expect(page.getByRole('heading', { name: /Find your next favorite/i })).toBeVisible();
   await page.getByLabel('Search products').fill('Trail Bottle');
   await expect(page.getByLabel('Search products')).toHaveValue('Trail Bottle');
-  await page.goto('/products/20000000-0000-0000-0000-000000000001');
+  await expect(page.getByText('Synthetic Trail Bottle')).toBeVisible();
+  await page.getByRole('link', { name: /Synthetic Trail Bottle/ }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic Trail Bottle' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Log in' }).click();
