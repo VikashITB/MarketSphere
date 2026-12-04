@@ -6,6 +6,8 @@ import { AppError } from './errors';
 import { authenticate, errorHandler, requireRole, requestId, validate } from './middleware';
 import { catalogRouter } from '../catalog/routes';
 import { reservationRouter } from '../reservation/routes';
+import { orderRouter } from '../order/routes';
+import { mockPaymentRouter } from '../payment/routes';
 
 const credentials = z.object({
   email: z.string().email().transform((value) => value.trim().toLowerCase()),
@@ -36,6 +38,7 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);
+  app.use('/webhooks/payments/mock', mockPaymentRouter);
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -78,6 +81,7 @@ export function createApp() {
   app.get('/admin/check', authenticate, requireRole('admin'), (_req, res) => res.json({ authorized: true }));
   app.use(catalogRouter);
   app.use(reservationRouter);
+  app.use(orderRouter);
 
   app.use((_req, _res, next) => next(new AppError(404, 'NOT_FOUND', 'Resource not found')));
   app.use(errorHandler);

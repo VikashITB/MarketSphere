@@ -7,7 +7,8 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
     "test": "jest --runInBand",
-    "start": "node dist/src/server.js"
+    "start": "node dist/src/server.js",
+    "payment:mock": "tsx src/services/payment-mock/cli.ts"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

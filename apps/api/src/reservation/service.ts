@@ -8,7 +8,7 @@ export type ReservationRequest = { skuId: string; quantity: number; idempotencyK
 
 const reservationSelect = `
   SELECT r.id, r.customer_id AS "customerId", r.sku_id AS "skuId", r.quantity, r.status,
-         r.idempotency_key AS "idempotencyKey", r.expires_at AS "expiresAt", r.created_at AS "createdAt",
+         r.idempotency_key AS "idempotencyKey", r.expires_at AS "expiresAt", r.created_at AS "createdAt", r.order_id AS "orderId",
          p.name AS "productName", k.sku_code AS "skuCode"
   FROM reservations r JOIN skus k ON k.id = r.sku_id JOIN products p ON p.id = k.product_id`;
 
@@ -75,7 +75,7 @@ export async function getReservation(customerId: string, reservationId: string) 
   return mapReservation(result.rows[0]);
 }
 
-async function releaseLockedReservation(db: PoolClient, reservation: { id: string; customerId: string; skuId: string; quantity: number }, status: 'cancelled' | 'expired') {
+export async function releaseLockedReservation(db: PoolClient, reservation: { id: string; customerId: string; skuId: string; quantity: number }, status: 'cancelled' | 'expired') {
   const updated = await db.query(
     `UPDATE skus SET reserved_qty = reserved_qty - $1
      WHERE id = $2 AND reserved_qty >= $1
@@ -108,12 +108,23 @@ export async function cancelReservation(customerId: string, reservationId: strin
 
 export async function releaseExpiredReservations(batchSize = env.RESERVATION_WORKER_BATCH_SIZE) {
   return withTransaction(async (db) => {
-    const result = await db.query<{ id: string; customerId: string; skuId: string; quantity: number }>(
-      `SELECT id, customer_id AS "customerId", sku_id AS "skuId", quantity
+    const result = await db.query<{ id: string; customerId: string; skuId: string; quantity: number; orderId: string | null }>(
+      `SELECT id, customer_id AS "customerId", sku_id AS "skuId", quantity, order_id AS "orderId"
        FROM reservations WHERE status = 'active' AND expires_at <= now()
        ORDER BY expires_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]
     );
-    for (const row of result.rows) await releaseLockedReservation(db, row, 'expired');
+    for (const row of result.rows) {
+      await releaseLockedReservation(db, row, 'expired');
+      if (row.orderId) {
+        const order = await db.query<{ id: string }>(`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING id`, [row.orderId]);
+        if (order.rowCount) {
+          const linked = await db.query<{ id: string; customerId: string; skuId: string; quantity: number }>(
+            `SELECT id, customer_id AS "customerId", sku_id AS "skuId", quantity FROM reservations WHERE order_id = $1 AND status = 'active' FOR UPDATE`, [row.orderId]
+          );
+          for (const linkedReservation of linked.rows) await releaseLockedReservation(db, linkedReservation, 'expired');
+        }
+      }
+    }
     return result.rowCount;
   });
 }

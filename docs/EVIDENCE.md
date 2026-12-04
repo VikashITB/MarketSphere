@@ -138,6 +138,48 @@ The catalog suite verifies active discovery, search, category filtering, paginat
 
 Known limitations: reservations, carts, checkout, payments, order workflows, frontend, rate limiting, and background jobs remain future phases.
 
+## Phase 5 checkout, orders, and MOCK payments
+
+Implemented endpoints:
+
+```text
+POST  /checkout
+GET   /orders
+GET   /orders/:orderId
+GET   /seller/orders
+GET   /admin/orders
+PATCH /admin/orders/:orderId/status
+POST  /webhooks/payments/mock
+```
+
+Checkout accepts customer-owned reservation IDs and an `Idempotency-Key`. It locks and validates reservations inside a transaction, snapshots product/SKU/seller/commission data into `order_items`, calculates totals from PostgreSQL prices, links reservations to one pending order, and preserves reserved inventory until payment succeeds or the order is cancelled/expired. Same-key/same-payload checkout returns the existing order; a different payload returns 409.
+
+The order state machine allows `pending -> paid` only through verified payment success, `pending -> cancelled`, `paid -> shipped`, and `shipped -> delivered`. Customers see only their orders, sellers see only their own order items, and admins can view orders and manage fulfillment transitions. Returned status remains reserved for Phase 6.
+
+The payment integration is explicitly MOCK-only. `POST /webhooks/payments/mock` verifies an HMAC-SHA256 signature using `MOCK_PAYMENT_WEBHOOK_SECRET` and a timing-safe comparison, validates event fields, deduplicates by the existing `payments.provider_event_id` uniqueness constraint, verifies amount/currency against the order, and performs payment state, reservation consumption, physical stock reduction, and sale-ledger writes transactionally. Success consumes reservations and changes the order to paid; failure cancels the pending order and releases reservations. The webhook never creates orders.
+
+Local MOCK simulation:
+
+```text
+npm.cmd --prefix apps/api run payment:mock -- <order-id> succeeded <amount> INR
+npm.cmd --prefix apps/api run payment:mock -- <order-id> failed <amount> INR
+```
+
+Actual Phase 5 verification:
+
+```text
+npm.cmd run build
+tsc -p tsconfig.json
+
+$env:NODE_ENV='test'; npm.cmd --prefix apps/api test
+Test Suites: 5 passed, 5 total
+Tests:       46 passed, 46 total
+```
+
+The critical duplicate-webhook test delivered the same valid success event five times concurrently. Exactly one payment record, one sale movement, one inventory consumption, and one paid order resulted. Invalid signatures caused no database changes. Phase 1–4 regression tests, including the 20-concurrent-reservation test, also passed.
+
+Known limitations: the payment provider is mocked, there is no real gateway or asynchronous external delivery, returns/refunds/commissions remain future phases, and no frontend or production deployment is included.
+
 ## Phase 4 inventory reservations
 
 Implemented endpoints:
@@ -175,4 +217,4 @@ Additional coverage verifies normal reservations, insufficient stock, duplicate 
 
 ## Final status
 
-All Phase 4 acceptance checks passed. Payment, refunds, order conversion, FastAPI, and frontend work were not added. The local `.env` remains ignored and no secrets are staged.
+All Phase 5 acceptance checks passed. Returns, refunds, commissions, FastAPI, and frontend work were not added. The local `.env` remains ignored and no secrets are staged.
