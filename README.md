@@ -1,0 +1,28 @@
+# MarketSphere
+
+MarketSphere Phase 1 provides a PostgreSQL-backed marketplace database foundation. It contains plain SQL migrations, a transactional Node.js/TypeScript migration runner, repeatable synthetic seed data, and real PostgreSQL integration tests. APIs, authentication, frontend, webhooks, FastAPI, and Docker are intentionally out of scope.
+
+## Prerequisites
+
+Install Node.js 20+ and PostgreSQL 15+. Create development and (preferably) isolated test databases, then copy `.env.example` to `.env` and set `DATABASE_URL`, `DATABASE_URL_TEST`, and a local `SEED_PASSWORD` of at least eight characters.
+
+```powershell
+Copy-Item .env.example .env
+npm install --prefix apps/api
+```
+
+## Database commands
+
+```powershell
+npm run db:migrate
+npm run db:seed
+npm run db:setup
+npm run db:test
+npm run build
+```
+
+`db:setup` never drops or resets a database. Migrations are recorded in `schema_migrations` and run once, in filename order, transactionally. The seed uses synthetic accounts (`admin@marketsphere.test`, `seller1@marketsphere.test`, `seller2@marketsphere.test`, `customer@marketsphere.test`) and never logs the configured password.
+
+## Architecture
+
+PostgreSQL is authoritative. The schema has exactly 13 core business tables: users, sellers, products, skus, stock_ledger, reservations, carts, cart_items, orders, order_items, payments, returns, and commissions. Inventory stores physical `stock_on_hand` separately from `reserved_qty`; available inventory is their difference. Foreign keys, uniqueness, monetary/quantity checks, partial indexes for active carts/reservations, and idempotency keys protect replay-sensitive workflows. `pg`, parameterized SQL, strict TypeScript, Zod environment validation, bcrypt, dotenv, and Jest are used without an ORM.

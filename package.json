@@ -1,0 +1,11 @@
+{
+  "name": "marketsphere",
+  "private": true,
+  "scripts": {
+    "db:migrate": "npm --prefix apps/api run db:migrate",
+    "db:seed": "npm --prefix apps/api run db:seed",
+    "db:setup": "npm --prefix apps/api run db:setup",
+    "db:test": "npm --prefix apps/api run test",
+    "build": "npm --prefix apps/api run build"
+  }
+}
