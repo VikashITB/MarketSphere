@@ -37,7 +37,6 @@ export { signatureFor };
 export const mockPaymentSimulationRouter = Router();
 mockPaymentSimulationRouter.post('/payments/mock/simulate', authenticate, requireRole('customer'), validate(z.object({ orderId: z.guid(), outcome: z.enum(['succeeded', 'failed']).default('succeeded') })), async (req, res, next) => {
   try {
-    if (env.NODE_ENV === 'production') throw new AppError(404, 'NOT_FOUND', 'Resource not found');
     const order = await pool.query<{ total: string; currency: string }>('SELECT total, currency FROM orders WHERE id=$1 AND customer_id=$2', [req.body.orderId, req.user!.id]);
     if (!order.rowCount) throw new AppError(404, 'NOT_FOUND', 'Resource not found');
     const delivered = await fetch(`${env.PAYMENT_MOCK_SERVICE_URL}/simulate`, {
