@@ -22,4 +22,4 @@ COPY --chown=node:node --from=build /app/.next ./.next
 COPY --chown=node:node --from=build /app/next.config.mjs ./next.config.mjs
 EXPOSE 3001
 USER node
-CMD ["npm", "run", "start", "--", "-p", "3001"]
+CMD ["sh", "-c", "npm run start -- -p ${PORT:-3001}"]

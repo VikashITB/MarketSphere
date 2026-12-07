@@ -1,9 +1,18 @@
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import FastAPI
+import hmac
+import os
+
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 
 app = FastAPI(title="MarketSphere MOCK Commission Calculator")
+
+
+def require_service_key(x_analytics_key: str | None) -> None:
+    expected = os.environ.get("ANALYTICS_API_KEY")
+    if expected and (not x_analytics_key or not hmac.compare_digest(x_analytics_key, expected)):
+        raise HTTPException(status_code=401, detail="Analytics service authentication required")
 
 
 @app.get("/health")
@@ -58,7 +67,8 @@ class RecommendationResponse(BaseModel):
 
 
 @app.post("/commission/calculate", response_model=CommissionResponse)
-def calculate(request: CommissionRequest) -> CommissionResponse:
+def calculate(request: CommissionRequest, x_analytics_key: str | None = Header(default=None)) -> CommissionResponse:
+    require_service_key(x_analytics_key)
     gross = request.gross_amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     commission = (gross * request.commission_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return CommissionResponse(
@@ -70,7 +80,8 @@ def calculate(request: CommissionRequest) -> CommissionResponse:
 
 
 @app.post("/recommendations", response_model=RecommendationResponse)
-def recommendations(request: RecommendationRequest) -> RecommendationResponse:
+def recommendations(request: RecommendationRequest, x_analytics_key: str | None = Header(default=None)) -> RecommendationResponse:
+    require_service_key(x_analytics_key)
     eligible = [candidate for candidate in request.candidates if candidate.active and candidate.available]
     purchased = {item.product_id for item in request.purchase_history}
     eligible = [candidate for candidate in eligible if candidate.product_id not in purchased]

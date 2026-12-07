@@ -13,7 +13,9 @@ export async function calculateCommission(grossAmount: number, rate: number, cur
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), env.COMMISSION_SERVICE_TIMEOUT_MS);
     try {
-      const response = await fetch(`${serviceUrl}/commission/calculate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gross_amount: grossAmount, commission_rate: rate, currency }), signal: controller.signal });
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (env.ANALYTICS_API_KEY) headers['x-analytics-key'] = env.ANALYTICS_API_KEY;
+      const response = await fetch(`${serviceUrl}/commission/calculate`, { method: 'POST', headers, body: JSON.stringify({ gross_amount: grossAmount, commission_rate: rate, currency }), signal: controller.signal });
       if (!response.ok) throw new Error('commission service unavailable');
       return calculation.parse(await response.json());
     } finally { clearTimeout(timeout); }

@@ -28,7 +28,9 @@ async function fetchRecommendations(history: History[], candidates: Candidate[],
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), env.RECOMMENDATION_SERVICE_TIMEOUT_MS);
   try {
-    const response = await fetch(`${serviceUrl}/recommendations`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purchase_history: history, candidates, limit }), signal: controller.signal });
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (env.ANALYTICS_API_KEY) headers['x-analytics-key'] = env.ANALYTICS_API_KEY;
+    const response = await fetch(`${serviceUrl}/recommendations`, { method: 'POST', headers, body: JSON.stringify({ purchase_history: history, candidates, limit }), signal: controller.signal });
     if (!response.ok) throw new Error('recommendation service unavailable');
     return recommendationResponse.parse(await response.json());
   } finally { clearTimeout(timeout); }

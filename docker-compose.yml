@@ -42,6 +42,7 @@ services:
       REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}
       RESERVATION_TTL_SECONDS: ${RESERVATION_TTL_SECONDS:-900}
       MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:?Set MOCK_PAYMENT_WEBHOOK_SECRET in .env}
+      PAYMENT_MOCK_API_KEY: ${PAYMENT_MOCK_API_KEY:-local-payment-mock-api-key-change-me}
       COMMISSION_SERVICE_URL: http://analytics:8000
       RECOMMENDATION_SERVICE_URL: http://analytics:8000
       MOCK_PAYMENT_API_URL: http://api:3000
@@ -68,6 +69,7 @@ services:
       PORT: 3002
       API_WEBHOOK_URL: http://api:3000
       MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:?Set MOCK_PAYMENT_WEBHOOK_SECRET in .env}
+      PAYMENT_MOCK_API_KEY: ${PAYMENT_MOCK_API_KEY:-local-payment-mock-api-key-change-me}
     depends_on:
       api: { condition: service_healthy }
     networks: [payment]

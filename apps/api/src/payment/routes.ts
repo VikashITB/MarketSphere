@@ -42,7 +42,7 @@ mockPaymentSimulationRouter.post('/payments/mock/simulate', authenticate, requir
     if (!order.rowCount) throw new AppError(404, 'NOT_FOUND', 'Resource not found');
     const delivered = await fetch(`${env.PAYMENT_MOCK_SERVICE_URL}/simulate`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-payment-mock-api-key': env.PAYMENT_MOCK_API_KEY },
       body: JSON.stringify({ orderId: req.body.orderId, amount: Number(order.rows[0].total), currency: order.rows[0].currency, outcome: req.body.outcome }),
       signal: AbortSignal.timeout(5000)
     });

@@ -93,6 +93,10 @@ Each service has a healthcheck. Compose waits for healthy PostgreSQL and analyti
 
 All CI credentials are synthetic and local to the workflow; no cloud credentials are required. No cloud deployment, production secrets, real payment provider, or production hosting configuration is included.
 
+## Render free-tier deployment preparation
+
+The repository includes a Render Blueprint and dashboard runbook at [`render.yaml`](render.yaml) and [`docs/DEPLOY_RENDER.md`](docs/DEPLOY_RENDER.md). They prepare the existing Docker services for free-tier deployment but do not create resources or claim a live URL. Check the Render workspace for an existing free PostgreSQL instance before syncing the Blueprint.
+
 ## Phase 10 local demonstration
 
 Use Node.js 20+, Docker Desktop with Compose, and PowerShell. Copy `.env.example` to `.env` only when needed, replace placeholder local-only values, then start the isolated stack:

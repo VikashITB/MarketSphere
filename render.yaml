@@ -1,0 +1,125 @@
+services:
+  - name: marketsphere-web
+    type: web
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: .
+    dockerContext: .
+    dockerfilePath: apps/web/Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_URL
+        fromService:
+          name: marketsphere-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - name: marketsphere-api
+    type: web
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: .
+    dockerContext: .
+    dockerfilePath: apps/api/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: marketsphere-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: MOCK_PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: PAYMENT_MOCK_API_KEY
+        generateValue: true
+      - key: ANALYTICS_API_KEY
+        generateValue: true
+      - key: SEED_PASSWORD
+        sync: false
+      - key: SEED_DEVELOPMENT_DATA
+        value: "true"
+      - key: COMMISSION_SERVICE_URL
+        fromService:
+          name: marketsphere-analytics
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: RECOMMENDATION_SERVICE_URL
+        fromService:
+          name: marketsphere-analytics
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: PAYMENT_MOCK_SERVICE_URL
+        fromService:
+          name: marketsphere-payment-mock
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: JWT_ACCESS_TTL_SECONDS
+        value: "900"
+      - key: REFRESH_TOKEN_TTL_SECONDS
+        value: "604800"
+      - key: RESERVATION_TTL_SECONDS
+        value: "900"
+      - key: RESERVATION_WORKER_INTERVAL_MS
+        value: "60000"
+      - key: RESERVATION_WORKER_BATCH_SIZE
+        value: "100"
+      - key: COMMISSION_SERVICE_TIMEOUT_MS
+        value: "1000"
+      - key: RECOMMENDATION_SERVICE_TIMEOUT_MS
+        value: "1000"
+
+  - name: marketsphere-analytics
+    type: web
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: .
+    dockerContext: .
+    dockerfilePath: services/commission-api/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ANALYTICS_API_KEY
+        fromService:
+          name: marketsphere-api
+          type: web
+          envVarKey: ANALYTICS_API_KEY
+
+  - name: marketsphere-payment-mock
+    type: web
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: .
+    dockerContext: .
+    dockerfilePath: services/payment-mock/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: API_WEBHOOK_URL
+        fromService:
+          name: marketsphere-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MOCK_PAYMENT_WEBHOOK_SECRET
+        fromService:
+          name: marketsphere-api
+          type: web
+          envVarKey: MOCK_PAYMENT_WEBHOOK_SECRET
+      - key: PAYMENT_MOCK_API_KEY
+        fromService:
+          name: marketsphere-api
+          type: web
+          envVarKey: PAYMENT_MOCK_API_KEY
+
+databases:
+  - name: marketsphere-db
+    plan: free
+    region: singapore
+    databaseName: marketsphere
+    postgresMajorVersion: "16"

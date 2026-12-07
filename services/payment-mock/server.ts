@@ -4,6 +4,16 @@ import express from 'express';
 type MockEvent = { id: string; type: 'payment.succeeded' | 'payment.failed'; data: { orderId: string; paymentId: string; amount: number; currency: string } };
 type PaymentOutcome = 'succeeded' | 'failed';
 
+function requireApiKey(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const expected = process.env.PAYMENT_MOCK_API_KEY;
+  const supplied = req.header('X-Payment-Mock-Api-Key');
+  if (!expected || expected.length < 16 || !supplied || supplied.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  return next();
+}
+
 function createMockPaymentEvent(orderId: string, amount: number, currency: string, outcome: PaymentOutcome): MockEvent {
   return {
     id: `mock_evt_${crypto.randomBytes(12).toString('hex')}`,
@@ -31,7 +41,7 @@ async function sendMockPaymentEvent(event: MockEvent, endpoint: string, secret: 
 const app = express();
 app.use(express.json({ limit: '16kb' }));
 app.get('/health', (_req, res) => res.json({ status: 'ok', mock: true }));
-app.post('/simulate', async (req, res) => {
+app.post('/simulate', requireApiKey, async (req, res) => {
   try {
     const body = req.body as { orderId?: unknown; amount?: unknown; currency?: unknown; outcome?: unknown } | undefined;
     const { orderId, amount, currency = 'INR', outcome = 'succeeded' } = body ?? {};
@@ -60,6 +70,9 @@ app.post('/simulate', async (req, res) => {
 const port = Number(process.env.PORT ?? 3002);
 if (!process.env.MOCK_PAYMENT_WEBHOOK_SECRET || process.env.MOCK_PAYMENT_WEBHOOK_SECRET.length < 16) {
   throw new Error('MOCK_PAYMENT_WEBHOOK_SECRET must be configured with at least 16 characters');
+}
+if (!process.env.PAYMENT_MOCK_API_KEY || process.env.PAYMENT_MOCK_API_KEY.length < 16) {
+  throw new Error('PAYMENT_MOCK_API_KEY must be configured with at least 16 characters');
 }
 const server = app.listen(port, () => console.log(`MarketSphere MOCK payment service listening on port ${port}`));
 process.once('SIGINT', () => server.close());
